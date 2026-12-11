@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <link rel="stylesheet" href="gui.css">
+</head>
+<body>
+    <div id="panel" class="panel left">
+        <div class="title">Mesh Inspector</div>
+        <div class="subtitle">MFA 3D Splitter</div>
+
+        <div class="buttons">
+            <div id="btn-open" class="button primary">Open...</div>
+            <div id="btn-reset" class="button">Reset view</div>
+        </div>
+        <div class="hint">or drop a .3mf, .gltf or .glb file on the window</div>
+        <div class="hint">Left drag: orbit, wheel: zoom, F5: reload UI</div>
+
+        <div class="section">File</div>
+        <div class="row"><div class="label">Name</div><div id="file-name" class="value">-</div></div>
+        <div class="row"><div class="label">Format</div><div id="file-format" class="value">-</div></div>
+        <div class="row"><div class="label">Colors</div><div id="file-colors" class="value">-</div></div>
+        <div class="row"><div class="label">Load time</div><div id="stat-load" class="value">-</div></div>
+
+        <div class="section">Geometry</div>
+        <div class="row"><div class="label">Parts</div><div id="stat-parts" class="value">-</div></div>
+        <div class="row"><div class="label">Vertices</div><div id="stat-vertices" class="value">-</div></div>
+        <div class="row"><div class="label">Triangles</div><div id="stat-triangles" class="value">-</div></div>
+        <div class="row"><div class="label">Volume</div><div id="stat-volume" class="value">-</div></div>
+        <div class="row"><div class="label">Size</div><div id="stat-size" class="value">-</div></div>
+
+        <div class="section">Color split</div>
+        <div class="row stepper">
+            <div class="label">Resolution</div>
+            <div id="btn-res-down" class="button small">-</div>
+            <div id="split-resolution" class="value step-value">-</div>
+            <div id="btn-res-up" class="button small">+</div>
+        </div>
+        <div class="row stepper">
+            <div class="label">Smoothing</div>
+            <div id="btn-smooth-down" class="button small">-</div>
+            <div id="split-smoothing" class="value step-value">-</div>
+            <div id="btn-smooth-up" class="button small">+</div>
+        </div>
+        <div class="row stepper">
+            <div class="label">Refine</div>
+            <div id="btn-refine" class="button small toggle">-</div>
+        </div>
+        <div class="row stepper">
+            <div class="label">Lay flat</div>
+            <div id="btn-lay-flat" class="button small toggle">-</div>
+        </div>
+        <div class="buttons split-buttons">
+            <div id="btn-split" class="button primary">Split by color</div>
+            <div id="btn-original" class="button hidden">Show original</div>
+        </div>
+        <div id="split-note" class="hint">Open a colored or painted 3MF to split it.</div>
+        <div id="split-results" class="results hidden">
+            <div class="row"><div class="label">Colors</div><div id="split-colors" class="value">-</div></div>
+            <div class="row"><div class="label">Parts</div><div id="split-parts" class="value">-</div></div>
+            <div class="row"><div class="label">Plates</div><div id="split-plates" class="value">-</div></div>
+            <div class="row"><div class="label">Split time</div><div id="split-time" class="value">-</div></div>
+            <div class="buttons split-buttons">
+                <div id="btn-save" class="button">Save split as...</div>
+            </div>
+        </div>
+
+        <div id="status" class="status">Ready. Open or drop a mesh.</div>
+    </div>
+
+    <div id="parts-panel" class="panel right">
+        <div class="section first">Parts</div>
+        <div id="view-row" class="row stepper hidden">
+            <div class="label">View</div>
+            <div id="btn-view-plates" class="button small toggle">Plates</div>
+            <div id="btn-view-assembled" class="button small toggle">Assembled</div>
+        </div>
+        <div class="row stepper">
+            <div class="label">Explode</div>
+            <div id="btn-explode-down" class="button small">-</div>
+            <div id="explode-value" class="value step-value">-</div>
+            <div id="btn-explode-up" class="button small">+</div>
+            <div id="btn-show-all" class="button small push">Show all</div>
+        </div>
+        <div class="hint">Click a part to inspect it, the box to hide it.</div>
+        <div class="part-list">
+            <div id="part-0" class="part hidden"><div id="part-vis-0" class="check on"></div><div id="part-swatch-0" class="swatch"></div><div id="part-name-0" class="part-name">-</div><div id="part-tris-0" class="part-tris">-</div></div>
+            <div id="part-1" class="part hidden"><div id="part-vis-1" class="check on"></div><div id="part-swatch-1" class="swatch"></div><div id="part-name-1" class="part-name">-</div><div id="part-tris-1" class="part-tris">-</div></div>
+            <div id="part-2" class="part hidden"><div id="part-vis-2" class="check on"></div><div id="part-swatch-2" class="swatch"></div><div id="part-name-2" class="part-name">-</div><div id="part-tris-2" class="part-tris">-</div></div>
+            <div id="part-3" class="part hidden"><div id="part-vis-3" class="check on"></div><div id="part-swatch-3" class="swatch"></div><div id="part-name-3" class="part-name">-</div><div id="part-tris-3" class="part-tris">-</div></div>
+            <div id="part-4" class="part hidden"><div id="part-vis-4" class="check on"></div><div id="part-swatch-4" class="swatch"></div><div id="part-name-4" class="part-name">-</div><div id="part-tris-4" class="part-tris">-</div></div>
+            <div id="part-5" class="part hidden"><div id="part-vis-5" class="check on"></div><div id="part-swatch-5" class="swatch"></div><div id="part-name-5" class="part-name">-</div><div id="part-tris-5" class="part-tris">-</div></div>
+            <div id="part-6" class="part hidden"><div id="part-vis-6" class="check on"></div><div id="part-swatch-6" class="swatch"></div><div id="part-name-6" class="part-name">-</div><div id="part-tris-6" class="part-tris">-</div></div>
+            <div id="part-7" class="part hidden"><div id="part-vis-7" class="check on"></div><div id="part-swatch-7" class="swatch"></div><div id="part-name-7" class="part-name">-</div><div id="part-tris-7" class="part-tris">-</div></div>
+            <div id="part-8" class="part hidden"><div id="part-vis-8" class="check on"></div><div id="part-swatch-8" class="swatch"></div><div id="part-name-8" class="part-name">-</div><div id="part-tris-8" class="part-tris">-</div></div>
+            <div id="part-9" class="part hidden"><div id="part-vis-9" class="check on"></div><div id="part-swatch-9" class="swatch"></div><div id="part-name-9" class="part-name">-</div><div id="part-tris-9" class="part-tris">-</div></div>
+            <div id="part-10" class="part hidden"><div id="part-vis-10" class="check on"></div><div id="part-swatch-10" class="swatch"></div><div id="part-name-10" class="part-name">-</div><div id="part-tris-10" class="part-tris">-</div></div>
+            <div id="part-11" class="part hidden"><div id="part-vis-11" class="check on"></div><div id="part-swatch-11" class="swatch"></div><div id="part-name-11" class="part-name">-</div><div id="part-tris-11" class="part-tris">-</div></div>
+            <div id="part-12" class="part hidden"><div id="part-vis-12" class="check on"></div><div id="part-swatch-12" class="swatch"></div><div id="part-name-12" class="part-name">-</div><div id="part-tris-12" class="part-tris">-</div></div>
+            <div id="part-13" class="part hidden"><div id="part-vis-13" class="check on"></div><div id="part-swatch-13" class="swatch"></div><div id="part-name-13" class="part-name">-</div><div id="part-tris-13" class="part-tris">-</div></div>
+            <div id="part-14" class="part hidden"><div id="part-vis-14" class="check on"></div><div id="part-swatch-14" class="swatch"></div><div id="part-name-14" class="part-name">-</div><div id="part-tris-14" class="part-tris">-</div></div>
+            <div id="part-15" class="part hidden"><div id="part-vis-15" class="check on"></div><div id="part-swatch-15" class="swatch"></div><div id="part-name-15" class="part-name">-</div><div id="part-tris-15" class="part-tris">-</div></div>
+        </div>
+        <div id="part-more" class="more hidden">-</div>
+
+        <div class="section">Selected part</div>
+        <div id="sel-none" class="hint">None. Click a part, or use the arrow keys.</div>
+        <div id="sel-details" class="hidden">
+            <div class="row"><div class="label">Name</div><div id="sel-name" class="value">-</div></div>
+            <div class="row"><div class="label">Index</div><div id="sel-index" class="value">-</div></div>
+            <div class="row"><div class="label">Color</div><div id="sel-swatch" class="swatch inline"></div><div id="sel-color" class="value">-</div></div>
+            <div class="row"><div class="label">Triangles</div><div id="sel-tris" class="value">-</div></div>
+            <div class="row"><div class="label">Volume</div><div id="sel-volume" class="value">-</div></div>
+            <div class="row"><div class="label">Size</div><div id="sel-size" class="value">-</div></div>
+            <div class="buttons">
+                <div id="btn-prev" class="button small">&lt; Prev</div>
+                <div id="btn-next" class="button small">Next &gt;</div>
+                <div id="btn-isolate" class="button small toggle">Isolate</div>
+                <div id="btn-deselect" class="button small">Clear</div>
+            </div>
+        </div>
+        <div class="hint">Arrows: prev/next part, I: isolate, H: hide, Esc: clear, P: plates/assembled</div>
+    </div>
+
+    <div id="viewport">
+        <div id="drop-hint" class="drop-hint">Drop a mesh here</div>
+    </div>
+</body>
+</html>

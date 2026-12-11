@@ -1,0 +1,9 @@
+CompileFlags:
+  CompilationDatabase: build
+  # The project builds with MinGW g++ (Strawberry); without this clangd
+  # assumes MSVC and parses against the wrong standard library headers.
+  Add: [--target=x86_64-w64-mingw32]
+Diagnostics:
+  # clang's builtin __cpuidex clashes with MinGW's intrin.h (via SDL headers);
+  # a toolchain artifact, not a code error.
+  Suppress: [static_non_static]

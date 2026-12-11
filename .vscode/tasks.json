@@ -1,0 +1,53 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "Configure (Debug)",
+            "type": "process",
+            "command": "cmake",
+            "args": ["-S", "${workspaceFolder}", "-B", "${workspaceFolder}/build", "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Debug"],
+            "problemMatcher": []
+        },
+        {
+            "label": "Build All (Debug)",
+            "type": "process",
+            "command": "cmake",
+            "args": ["--build", "${workspaceFolder}/build", "--config", "Debug"],
+            "dependsOn": "Configure (Debug)",
+            "group": "build",
+            "problemMatcher": ["$gcc", "$msCompile"]
+        },
+        {
+            "label": "Build MFA Gui (Debug)",
+            "type": "process",
+            "command": "cmake",
+            "args": ["--build", "${workspaceFolder}/build", "--config", "Debug", "--target", "MfaGui"],
+            "dependsOn": "Configure (Debug)",
+            "group": "build",
+            "problemMatcher": ["$gcc", "$msCompile"]
+        },
+        {
+            "label": "Run MFA Gui (Debug)",
+            "type": "process",
+            "command": "${workspaceFolder}/build/executables/gui/MfaGui",
+            "windows": {
+                "command": "${workspaceFolder}/build/executables/gui/MfaGui.exe"
+            },
+            "dependsOn": "Build MFA Gui (Debug)",
+            "options": { "cwd": "${workspaceFolder}" },
+            "group": { "kind": "build", "isDefault": true },
+            "problemMatcher": []
+        },
+        {
+            "label": "Run MFA 3D Splitter (Debug)",
+            "type": "process",
+            "command": "${workspaceFolder}/build/executables/cli/Mfa3dSplitter",
+            "windows": {
+                "command": "${workspaceFolder}/build/executables/cli/Mfa3dSplitter.exe"
+            },
+            "dependsOn": "Build All (Debug)",
+            "options": { "cwd": "${workspaceFolder}" },
+            "problemMatcher": []
+        }
+    ]
+}

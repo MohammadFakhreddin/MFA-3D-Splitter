@@ -1,0 +1,16 @@
+# Build folders
+/build/
+/build-*/
+/build-release/
+/cmake-build-*/
+/out/
+/*.log
+
+# Editors and tools
+/.vs/
+/.idea/
+/.cache/
+/.claude/settings.local.json
+
+# Local test models: large, and not ours to redistribute
+/assets/*.3mf

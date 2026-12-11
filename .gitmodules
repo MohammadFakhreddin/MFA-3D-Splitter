@@ -1,0 +1,19 @@
+[submodule "submodules/lib3mf"]
+	path = submodules/lib3mf
+	url = https://github.com/3MFConsortium/lib3mf.git
+[submodule "submodules/libexpat"]
+	path = submodules/libexpat
+	url = https://github.com/libexpat/libexpat.git
+[submodule "submodules/manifold"]
+	path = submodules/manifold
+	url = https://github.com/elalish/manifold.git
+[submodule "submodules/SDL2"]
+	path = submodules/SDL2
+	url = https://github.com/libsdl-org/SDL.git
+	branch = SDL2
+[submodule "submodules/Vulkan-Headers"]
+	path = submodules/Vulkan-Headers
+	url = https://github.com/KhronosGroup/Vulkan-Headers.git
+[submodule "submodules/Vulkan-Loader"]
+	path = submodules/Vulkan-Loader
+	url = https://github.com/KhronosGroup/Vulkan-Loader.git
