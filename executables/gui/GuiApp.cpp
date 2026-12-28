@@ -305,7 +305,7 @@ GuiApp::GuiApp(std::string initialFile, std::string const &scriptFile) : _initia
         std::ifstream file{std::filesystem::u8path(scriptFile)};
         if (file.is_open() == false)
         {
-            MFA_LOG_WARN("Could not open the script %s", scriptFile.c_str());
+            MFA_LOG_WARN("Could not open the script {}", scriptFile);
         }
         for (std::string line; std::getline(file, line);)
         {
@@ -318,7 +318,7 @@ GuiApp::GuiApp(std::string initialFile, std::string const &scriptFile) : _initia
                 _script.emplace_back(std::move(line));
             }
         }
-        MFA_LOG_INFO("Running %zu script commands from %s", _script.size(), scriptFile.c_str());
+        MFA_LOG_INFO("Running {} script commands from {}", _script.size(), scriptFile);
     }
 
     LogicalDevice::ResizeEventSignal2.Register([this]() -> void { Resize(); });
@@ -831,7 +831,7 @@ void GuiApp::LoadFile(std::string const &path)
         return;
     }
 
-    MFA_LOG_INFO("Loading %s", path.c_str());
+    MFA_LOG_INFO("Loading {}", path);
     _loadPath = path;
     _loadStart = std::chrono::steady_clock::now();
     // Large or painted files take seconds to read; the window stays responsive meanwhile.
@@ -864,7 +864,7 @@ void GuiApp::PollLoad()
     auto const path = _loadPath;
     if (result.success == false)
     {
-        MFA_LOG_WARN("Failed to load %s: %s", path.c_str(), result.error.c_str());
+        MFA_LOG_WARN("Failed to load {}: {}", path, result.error);
         SetStatus(Ellipsize(ToAscii(result.error), 120), "error");
         RefreshUI();
         return;
@@ -1158,7 +1158,7 @@ void GuiApp::StartSplit()
     auto const outputPath = outputDirectory / std::filesystem::u8path(StemOf(_splitSourcePath) + "_split.3mf");
     auto const outputUtf8 = outputPath.u8string();
 
-    MFA_LOG_INFO("Splitting %s (resolution %d, smoothing %.1f, refine %s)", _splitSourcePath.c_str(),
+    MFA_LOG_INFO("Splitting {} (resolution {}, smoothing {:.1f}, refine {})", _splitSourcePath,
                  _splitSettings.resolution, _splitSettings.wallSmoothing, _splitSettings.refine ? "on" : "off");
     _splitJob = SplitJob::Start(_splitSourcePath, std::string(outputUtf8.begin(), outputUtf8.end()), _splitSettings);
     RefreshUI();
@@ -1199,7 +1199,7 @@ void GuiApp::PollSplit()
         }
         if (outcome.success == false)
         {
-            MFA_LOG_WARN("%s", outcome.error.c_str());
+            MFA_LOG_WARN("{}", outcome.error);
             SetStatus(Ellipsize(ToAscii(outcome.error), 160), "error");
             RefreshUI();
             return;
@@ -1217,14 +1217,14 @@ void GuiApp::PollSplit()
 
     if (outcome.success == false)
     {
-        MFA_LOG_WARN("%s", outcome.error.c_str());
+        MFA_LOG_WARN("{}", outcome.error);
         SetStatus(Ellipsize(ToAscii(outcome.error), 160), "error");
         RefreshUI();
         return;
     }
 
-    MFA_LOG_INFO("Split %s into %zu parts (%zu colors) in %.1f s: %s", sourcePath.c_str(), outcome.partCount,
-                 outcome.colorCount, outcome.splitSeconds, outcome.outputPath.c_str());
+    MFA_LOG_INFO("Split {} into {} parts ({} colors) in {:.1f} s: {}", sourcePath, outcome.partCount,
+                 outcome.colorCount, outcome.splitSeconds, outcome.outputPath);
 
     _splitSummary = SplitSummary{
         .valid = true,
@@ -1267,7 +1267,7 @@ void GuiApp::PollSplit()
               "ok");
     for (auto const &warning : _layout.warnings)
     {
-        MFA_LOG_WARN("Layout: %s", warning.c_str());
+        MFA_LOG_WARN("Layout: {}", warning);
     }
 }
 
@@ -1430,7 +1430,7 @@ void GuiApp::ApplyLayout(mfa::split::Layout layout, std::vector<std::string> con
         auto const found = entryOfName.find(_parts[i].part.name);
         if (found == entryOfName.end())
         {
-            MFA_LOG_WARN("Layout: no placement for part %s", _parts[i].part.name.c_str());
+            MFA_LOG_WARN("Layout: no placement for part {}", _parts[i].part.name);
             continue;
         }
         auto const placement = PlacementMatrix(_layout.placements[found->second]);
@@ -1852,7 +1852,7 @@ void GuiApp::WriteScreenshot()
             pixels[i + 3] = 255;
         }
         auto const ok = stbi_write_png(_screenshotPendingPath.c_str(), width, height, 4, pixels.data(), width * 4) != 0;
-        MFA_LOG_INFO("Screenshot %s: %s", ok ? "saved" : "failed", _screenshotPendingPath.c_str());
+        MFA_LOG_INFO("Screenshot {}: {}", ok ? "saved" : "failed", _screenshotPendingPath);
         if (_script.empty())
         {
             SetStatus(std::string(ok ? "Screenshot saved: " : "Could not save ") + FileNameOf(_screenshotPendingPath),
@@ -1895,7 +1895,7 @@ void GuiApp::RunScriptStep()
     }
 
     auto const &line = _script[_scriptLine++];
-    MFA_LOG_INFO("script> %s", line.c_str());
+    MFA_LOG_INFO("script> {}", line);
     std::istringstream stream{line};
     std::string command{};
     stream >> command;
@@ -1923,7 +1923,7 @@ void GuiApp::RunScriptStep()
         }
         else
         {
-            MFA_LOG_WARN("script: unknown key %s", argument.c_str());
+            MFA_LOG_WARN("script: unknown key {}", argument);
         }
     }
     else if (command == "wait")
@@ -1948,7 +1948,7 @@ void GuiApp::RunScriptStep()
     }
     else
     {
-        MFA_LOG_WARN("script: unknown command %s", command.c_str());
+        MFA_LOG_WARN("script: unknown command {}", command);
     }
 }
 
@@ -1960,7 +1960,7 @@ void GuiApp::ClickElement(std::string const &id)
     int y = 0;
     if (_webView->GetElementCenterById(id.c_str(), x, y) == false)
     {
-        MFA_LOG_WARN("script: no visible element #%s", id.c_str());
+        MFA_LOG_WARN("script: no visible element #{}", id);
         return;
     }
     _mouseX = x;
@@ -1980,14 +1980,14 @@ void GuiApp::LogState() const
         visible += part.visible ? '1' : '0';
     }
     MFA_LOG_INFO(
-        "state: model=%s parts=%zu selected=%d isolate=%d explode=%.2f visible=%s resolution=%d smoothing=%.1f "
-        "refine=%d layFlat=%d view=%s plates=%zu splitRunning=%d splitValid=%d status=\"%s\"",
+        "state: model={} parts={} selected={} isolate={} explode={:.2f} visible={} resolution={} smoothing={:.1f} "
+        "refine={} layFlat={} view={} plates={} splitRunning={} splitValid={} status=\"{}\"",
         _hasModel ? FileNameOf(_model.path).c_str() : "-", _parts.size(), _selected, _isolate ? 1 : 0,
-        ExplodeSteps[static_cast<size_t>(_explodeStep)], visible.c_str(), _splitSettings.resolution,
+        ExplodeSteps[static_cast<size_t>(_explodeStep)], visible, _splitSettings.resolution,
         _splitSettings.wallSmoothing, _splitSettings.refine ? 1 : 0, _splitSettings.layFlat ? 1 : 0,
         HasPlates() ? (_viewMode == ViewMode::Plates ? "plates" : "assembled") : "model",
         HasPlates() ? _layout.plates.size() : size_t{0}, IsSplitRunning() ? 1 : 0,
-        _splitSummary.valid ? 1 : 0, _statusText.c_str());
+        _splitSummary.valid ? 1 : 0, _statusText);
 }
 
 //======================================================================================================================

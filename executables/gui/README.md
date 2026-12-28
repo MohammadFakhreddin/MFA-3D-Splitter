@@ -98,8 +98,8 @@ quit
 ## Requirements and assets
 
 You need:
-- A Vulkan-capable device and the Vulkan SDK, including `glslc`. Shaders are compiled at runtime.
-- The shaders under `assets/shaders/`.
+- A Vulkan-capable device, and `glslc` (Vulkan SDK) at build time. The engine compiles its shaders into the build
+  folder when you build.
 - The PublicSans and JetBrains Mono fonts under `assets/fonts/`.
 - The UI under `assets/ui/gui/`.
 

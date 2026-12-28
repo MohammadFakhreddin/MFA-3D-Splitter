@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.20)
 project(MFA_3D_Splitter LANGUAGES C CXX)
 
 set_property(GLOBAL PROPERTY USE_FOLDERS ON)
-set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
@@ -14,7 +14,7 @@ else()
     set(MFA_IS_TOP_LEVEL OFF)
 endif()
 option(MFA_BUILD_CLI "Build the Mfa3dSplitter command-line tool" ${MFA_IS_TOP_LEVEL})
-option(MFA_BUILD_GUI "Build the MfaGui mesh inspector (needs Vulkan, SDL2 and the engine modules)" ${MFA_IS_TOP_LEVEL})
+option(MFA_BUILD_GUI "Build the MfaGui mesh inspector (needs the engine's render, shared and webview modules)" ${MFA_IS_TOP_LEVEL})
 
 if(MFA_IS_TOP_LEVEL)
     set(CMAKE_EXPORT_COMPILE_COMMANDS ON CACHE BOOL "Generate compile commands for clangd")
@@ -22,22 +22,17 @@ endif()
 
 # Submodules: git tracks only their pinned commits (.gitmodules + gitlinks), never their files.
 # Configure fetches the ones this configuration needs when they are missing, so a plain clone builds without a
-# manual step. The split library needs lib3mf, expat and Manifold; the gui adds SDL2 and Vulkan.
+# manual step. The split library needs lib3mf, expat and Manifold. The engine (engine/, the MFA engine) is a
+# submodule too; it fetches its own SDL2 and Vulkan submodules when the gui needs them.
 option(MFA_UPDATE_SUBMODULES "Run 'git submodule update --init --recursive' when a needed submodule is missing" ON)
-set(MFA_SUBMODULES submodules/lib3mf submodules/libexpat submodules/manifold)
+set(MFA_SUBMODULES engine submodules/lib3mf submodules/libexpat submodules/manifold)
 set(MFA_SUBMODULE_MARKERS
+    engine/CMakeLists.txt
     submodules/lib3mf/CMakeLists.txt
     submodules/lib3mf/submodules/libzip/CMakeLists.txt
     submodules/lib3mf/submodules/zlib/CMakeLists.txt
     submodules/libexpat/expat/CMakeLists.txt
     submodules/manifold/CMakeLists.txt)
-if(MFA_BUILD_GUI)
-    list(APPEND MFA_SUBMODULES submodules/SDL2 submodules/Vulkan-Headers submodules/Vulkan-Loader)
-    list(APPEND MFA_SUBMODULE_MARKERS
-        submodules/SDL2/CMakeLists.txt
-        submodules/Vulkan-Headers/CMakeLists.txt
-        submodules/Vulkan-Loader/CMakeLists.txt)
-endif()
 
 function(mfa_missing_submodules out)
     set(missing "")
@@ -55,7 +50,8 @@ if(missing_submodules AND MFA_UPDATE_SUBMODULES AND EXISTS "${CMAKE_CURRENT_SOUR
     if(GIT_FOUND)
         message(STATUS "Fetching git submodules (missing: ${missing_submodules})")
         execute_process(
-            COMMAND "${GIT_EXECUTABLE}" submodule update --init --recursive -- ${MFA_SUBMODULES}
+            COMMAND "${GIT_EXECUTABLE}" submodule update --init -- engine
+            COMMAND "${GIT_EXECUTABLE}" submodule update --init --recursive -- submodules/lib3mf submodules/libexpat submodules/manifold
             WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
             RESULT_VARIABLE submodule_result)
         if(NOT submodule_result EQUAL 0)
@@ -66,7 +62,7 @@ if(missing_submodules AND MFA_UPDATE_SUBMODULES AND EXISTS "${CMAKE_CURRENT_SOUR
 endif()
 if(missing_submodules)
     message(FATAL_ERROR "Missing submodules: ${missing_submodules}\n"
-        "Run: git submodule update --init --recursive -- ${MFA_SUBMODULES}")
+        "Run: git submodule update --init engine && git submodule update --init --recursive -- submodules")
 endif()
 
 set(LIB3MF_BUILD_SHARED OFF CACHE BOOL "Build lib3mf as a shared library")
@@ -87,14 +83,12 @@ if(MINGW AND USE_INCLUDED_LIBZIP AND EXISTS "${libzip_config}")
     set_property(TARGET lib3mf PROPERTY COMPILE_OPTIONS "${lib3mf_compile_options}")
 endif()
 
-# glm (header-only) is used by Bedrock, so it comes before it; V2's conventions travel with the target.
-add_subdirectory(engine/libs/glm/glm EXCLUDE_FROM_ALL)
-target_compile_definitions(glm INTERFACE
-    GLM_FORCE_SILENT_WARNINGS GLM_FORCE_DEPTH_ZERO_TO_ONE GLM_FORCE_SWIZZLE GLM_FORCE_LEFT_HANDED)
-include_directories(engine/libs/glm/glm)
-
-add_subdirectory(bedrock)
-include_directories(bedrock)
+# The MFA engine (engine/ submodule). The split library needs only mfa::bedrock (and glm); the gui adds the
+# render, shared and webview modules.
+set(MFA_ENGINE_WITH_RENDER ${MFA_BUILD_GUI})
+set(MFA_ENGINE_WITH_SHARED ${MFA_BUILD_GUI})
+set(MFA_ENGINE_WITH_WEBVIEW ${MFA_BUILD_GUI})
+add_subdirectory(engine)
 
 set(EXPAT_SHARED_LIBS OFF CACHE BOOL "Build Expat statically")
 set(EXPAT_BUILD_DOCS OFF CACHE BOOL "Build Expat documentation")
@@ -122,66 +116,9 @@ if(NOT MFA_BUILD_CLI)
 endif()
 
 #################################################################################
-# GUI (executables/gui): MFA_Engine_V2 modules + litehtml webview, same layout as V2.
+# GUI (executables/gui): the engine's render, shared and webview modules.
 #################################################################################
 
 if(MFA_BUILD_GUI)
-    if(MSVC)
-        add_compile_definitions(_CRT_SECURE_NO_WARNINGS)
-    endif()
-    if(WIN32)
-        # lib3mf and SDL pull in <windows.h>; keep std::min/std::max usable.
-        add_compile_definitions(NOMINMAX)
-    endif()
-
-    ### Vulkan
-    add_subdirectory(submodules/Vulkan-Headers EXCLUDE_FROM_ALL)
-    include_directories(submodules/Vulkan-Headers/include)
-    set(BUILD_TESTS OFF CACHE BOOL "Build Vulkan-Loader tests")
-    set(ENABLE_WERROR OFF CACHE BOOL "Vulkan-Loader: warnings as errors (MinGW printf %zu warnings)")
-    if(MINGW)
-        # No MASM under MinGW: use the loader's C fallback for unknown-extension trampolines.
-        set(USE_MASM OFF CACHE BOOL "Vulkan-Loader: use MASM")
-        set(JWASM_FOUND OFF CACHE FILEPATH "Vulkan-Loader: hide Strawberry's jwasm so the C fallback is used" FORCE)
-    endif()
-    add_subdirectory(submodules/Vulkan-Loader EXCLUDE_FROM_ALL)
-
-    ### LibConfig (stb, nlohmann json, tinygltf, tinyobj)
-    add_subdirectory(engine/libs/libconfig EXCLUDE_FROM_ALL)
-    include_directories(
-        engine/libs/libconfig
-        engine/libs/libconfig/stb_image
-        engine/libs/libconfig/nlohmann
-        engine/libs/libconfig/tiny_gltf_loader)
-
-    ### SDL2
-    set(SDL_SHARED OFF CACHE BOOL "Build SDL2 as a shared library")
-    set(SDL_STATIC ON CACHE BOOL "Build SDL2 as a static library")
-    set(SDL_TEST OFF CACHE BOOL "Build SDL2 tests")
-    add_subdirectory(submodules/SDL2 EXCLUDE_FROM_ALL)
-    include_directories(submodules/SDL2/include)
-
-    ### litehtml
-    add_subdirectory(webview/litehtml EXCLUDE_FROM_ALL)
-    include_directories(webview/litehtml/include)
-
-    ### ImGui / ImPlot: build dependencies of RenderSystem only; the gui draws no ImGui.
-    add_subdirectory(engine/libs/imgui EXCLUDE_FROM_ALL)
-    include_directories(engine/libs/imgui)
-    add_subdirectory(engine/libs/implot EXCLUDE_FROM_ALL)
-    include_directories(engine/libs/implot)
-
-    ### Engine modules
-    foreach(module entity_system asset_system importer time_system job_system render_system)
-        add_subdirectory(engine/${module} EXCLUDE_FROM_ALL)
-        include_directories(engine/${module})
-    endforeach()
-
-    ### Shared + WebView
-    add_subdirectory(shared EXCLUDE_FROM_ALL)
-    include_directories(shared)
-    add_subdirectory(webview EXCLUDE_FROM_ALL)
-    include_directories(webview)
-
     add_subdirectory(executables/gui)
 endif()

@@ -7,13 +7,7 @@
 [submodule "submodules/manifold"]
 	path = submodules/manifold
 	url = https://github.com/elalish/manifold.git
-[submodule "submodules/SDL2"]
-	path = submodules/SDL2
-	url = https://github.com/libsdl-org/SDL.git
-	branch = SDL2
-[submodule "submodules/Vulkan-Headers"]
-	path = submodules/Vulkan-Headers
-	url = https://github.com/KhronosGroup/Vulkan-Headers.git
-[submodule "submodules/Vulkan-Loader"]
-	path = submodules/Vulkan-Loader
-	url = https://github.com/KhronosGroup/Vulkan-Loader.git
+[submodule "engine"]
+	path = engine
+	url = https://github.com/MohammadFakhreddin/MFA_EngineTemplate.git
+	branch = unified-engine

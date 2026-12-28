@@ -44,7 +44,7 @@ Doing that split by hand is tedious: paint only exists on the surface, so you ha
 ## Two tools
 
 - **`Mfa3dSplitter`**, a command-line tool: one command turns a painted 3MF into a split 3MF. It runs on any platform
-  with a C++20 compiler and needs no GPU.
+  with a C++23 compiler and needs no GPU.
 - **`MfaGui`**, a mesh inspector (Windows, Vulkan): open a model, see its colors, run the split with live progress, and
   look at the result on its plates, or assembled one piece at a time with an exploded view, isolate and hide. See
   [executables/gui/README.md](executables/gui/README.md).
@@ -54,11 +54,12 @@ Doing that split by hand is tedious: paint only exists on the surface, so you ha
 There are no prebuilt binaries yet; build from source. You need:
 
 - [CMake](https://cmake.org/) 3.20 or newer, and [Ninja](https://ninja-build.org/) (or another CMake generator)
-- A C17 / C++20 compiler. Tested with MinGW-w64 GCC 13 on Windows 11. MSVC, Linux and macOS should work but are not
-  tested yet.
+- A C17 / C++23 compiler: GCC 13 or newer (tested with MinGW-w64 GCC 13 on Windows 11 and GCC 14 on Linux), or a
+  recent MSVC or Clang. On Ubuntu 22.04 and Linux Mint 21, install GCC 14 from the `ppa:ubuntu-toolchain-r/test` PPA
+  and configure with `-DCMAKE_C_COMPILER=gcc-14 -DCMAKE_CXX_COMPILER=g++-14`.
 - Git: the first CMake configure fetches the dependencies (git submodules) for you.
-- For the gui only: the [Vulkan SDK](https://vulkan.lunarg.com/) (the gui compiles its shaders with `glslc` at
-  runtime).
+- For the gui only: the [Vulkan SDK](https://vulkan.lunarg.com/), or at least `glslc`: the engine compiles its shaders
+  when you build.
 
 ### Command-line tool only
 
@@ -131,13 +132,13 @@ options.log = [](const std::string &message) { std::puts(message.c_str()); };
 mfa::split::SplitResult result = mfa::split::RunSplit(options);
 ```
 
-Added this way, only the library and its three dependencies are built: the command-line tool and the gui (with Vulkan
-and SDL2) are off, and their submodules are not fetched. CMake options:
+Added this way, only the library, its three dependencies and the engine's `mfa::bedrock` are built: the command-line
+tool and the gui (with Vulkan and SDL2) are off, and their submodules are not fetched. CMake options:
 
 | Option | Default | |
 |---|---|---|
 | `MFA_BUILD_CLI` | `ON` on its own, `OFF` as a subproject | Build `Mfa3dSplitter` |
-| `MFA_BUILD_GUI` | `ON` on its own, `OFF` as a subproject | Build `MfaGui` and its Vulkan / SDL2 / engine dependencies |
+| `MFA_BUILD_GUI` | `ON` on its own, `OFF` as a subproject | Build `MfaGui` and the engine's render, shared and webview modules |
 | `MFA_UPDATE_SUBMODULES` | `ON` | Fetch missing submodules during configure. Turn off to manage them yourself |
 
 ## Limits
@@ -153,8 +154,8 @@ and SDL2) are off, and their submodules are not fetched. CMake options:
 | `executables/cli/split/` | The split pipeline (`MfaSplit`): reading, repair, refinement, volume, cutting, plate layout, 3MF writing |
 | `executables/cli/` | The command-line tool, and the Bambu paint reader (`bambu_paint.c`) |
 | `executables/gui/` | The mesh inspector |
-| `engine/`, `shared/`, `webview/`, `bedrock/` | The renderer and HTML/CSS interface the gui is built on, from MFA Engine |
-| `submodules/` | lib3mf, expat, Manifold, SDL2, Vulkan headers and loader (fetched by CMake) |
+| `engine/` | The [MFA engine](https://github.com/MohammadFakhreddin/MFA_EngineTemplate) (git submodule): the renderer and HTML/CSS interface the gui is built on. It fetches its own SDL2 and Vulkan submodules |
+| `submodules/` | lib3mf, expat and Manifold (fetched by CMake) |
 
 ## License
 
