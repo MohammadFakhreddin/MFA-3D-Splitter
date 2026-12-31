@@ -554,8 +554,11 @@ namespace mfa::split
             const auto bounds = FieldBounds(grid, [&](std::size_t index) { return field[index] > 0.0f; },
                                             options.wallSmoothing);
             GaussianBlur(grid, field, options.wallSmoothing);
+            // The field ends at the grid's edge, outside the solid. A value just below zero there puts the cutter's
+            // closing faces close to grid points: Manifold's LevelSet reads out of bounds when no vertex of the first
+            // batch can snap to one, which happened for box-shaped models with -1 (the crossing sat halfway).
             const auto cutter = manifold::Manifold::LevelSet(
-                [&](manifold::vec3 point) { return SampleField(grid, field, point, -1.0); }, bounds, grid.pitch);
+                [&](manifold::vec3 point) { return SampleField(grid, field, point, -0.05); }, bounds, grid.pitch);
             ++report.cutters;
             if (cutter.Status() != manifold::Manifold::Error::NoError)
             {
