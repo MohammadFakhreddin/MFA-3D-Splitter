@@ -82,6 +82,9 @@ namespace mfa
         [[nodiscard]]
         static uint32_t GetSwapChainImageCount() noexcept;
 
+        // The driver may create more images than we ask for, so the swap chain reports the real number.
+        static void SetSwapChainImageCount(uint32_t count) noexcept;
+
         [[nodiscard]]
         static uint32_t GetMaxFramePerFlight() noexcept;
 

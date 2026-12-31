@@ -43,7 +43,8 @@ namespace mfa::RenderBackend
         VkPhysicalDeviceProperties physicalDeviceProperties{};
     };
     [[nodiscard]]
-    FindPhysicalDeviceResult FindBestPhysicalDevice(VkInstance instance);
+    // Every device that can draw to the surface, the fastest kind first and software rendering last.
+    std::vector<FindPhysicalDeviceResult> FindPhysicalDevices(VkInstance instance, VkSurfaceKHR windowSurface);
 
     [[nodiscard]]
     VkSurfaceKHR CreateWindowSurface(SDL_Window * window, VkInstance_T * instance);
