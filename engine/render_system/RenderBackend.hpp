@@ -43,7 +43,8 @@ namespace mfa::RenderBackend
         VkPhysicalDeviceProperties physicalDeviceProperties{};
     };
     [[nodiscard]]
-    FindPhysicalDeviceResult FindBestPhysicalDevice(VkInstance instance);
+    // Every device that can draw to the surface, the fastest kind first and software rendering last.
+    std::vector<FindPhysicalDeviceResult> FindPhysicalDevices(VkInstance instance, VkSurfaceKHR windowSurface);
 
     [[nodiscard]]
     VkSurfaceKHR CreateWindowSurface(SDL_Window * window, VkInstance_T * instance);
@@ -680,7 +681,7 @@ namespace mfa::RenderBackend
         float maxAnisotropy = 16.0f;
         VkBorderColor borderColor = VK_BORDER_COLOR_FLOAT_TRANSPARENT_BLACK;
         bool unnormalizedCoordinates = false;
-        bool compareEnable = true;                                          // It is disabled for mac.
+        bool compareEnable = false;                                          // It is disabled for mac.
         VkCompareOp compareOp = VK_COMPARE_OP_ALWAYS;
         float minLod = 0;  // Level of detail
         float maxLod = 1;

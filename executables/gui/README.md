@@ -16,7 +16,7 @@ build/executables/gui/MfaGui.exe [mesh.3mf] [--script commands.txt]
 
 ## Controls
 
-- **Open...** opens a file dialog (Windows only). You can also drag a `.3mf`, `.gltf` or `.glb` file onto the window.
+- **Open...** opens a file dialog (on Linux with zenity). You can also drag a `.3mf`, `.gltf` or `.glb` file onto the window.
 - Drag with the left mouse button over the 3D view to orbit. Use the wheel to zoom. Input over the side panels goes to the UI.
 - **Reset view** puts the camera back in the default framing.
 - `F5` reloads `assets/ui/gui/index.html` and `gui.css` from disk. `F12` saves a screenshot to the working folder.
@@ -35,6 +35,9 @@ build/executables/gui/MfaGui.exe [mesh.3mf] [--script commands.txt]
    - **Smoothing:** wall smoothing in voxels; 0 turns it off.
    - **Refine:** refine the color boundaries with random walks.
    - **Lay flat:** rest every part on its largest flat face on its plate (`--lay-flat`). Turning it on or off after a split lays the shown split out again in a few seconds and rewrites its 3MF, without splitting again.
+   - **Clearance:** gap between the assembled parts, in mm (`--clearance`); default off.
+   - **Pegs:** square pegs and matching pockets between the parts (`--pegs`). Turning it on sets a clearance of 0.2 mm if
+     there is none yet. What does not fit is listed over the 3D view after the split.
 3. Click **Split by color**. The split runs on a background thread, and the status line shows the current stage and the elapsed time. You can't open another file until it finishes.
 
    It takes about a minute for the 2M-triangle sample. A Debug build is slower, because only Manifold is optimized there.
@@ -98,7 +101,9 @@ quit
 ## Requirements and assets
 
 You need:
-- A Vulkan-capable device and the Vulkan SDK, including `glslc`. Shaders are compiled at runtime.
+- A graphics driver with Vulkan support.
+- To run from the source tree, the Vulkan SDK including `glslc`: shaders are compiled at runtime. A copy without the
+  shader sources uses the `.spv` files and needs no SDK.
 - The shaders under `assets/shaders/`.
 - The PublicSans and JetBrains Mono fonts under `assets/fonts/`.
 - The UI under `assets/ui/gui/`.

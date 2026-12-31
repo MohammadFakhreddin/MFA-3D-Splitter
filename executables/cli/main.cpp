@@ -1,12 +1,14 @@
 #include "split/SceneReader.hpp"
 #include "split/Split.hpp"
 
+#include <cmath>
 #include <cstdlib>
 #include <exception>
 #include <filesystem>
 #include <iomanip>
 #include <iostream>
 #include <optional>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -83,7 +85,12 @@ namespace
         "                     [--min-thickness mm (default 1; thinner color regions join a neighbor, 0 = off)]\n"
         "                     [--wall-smoothing voxels (default 1.5, 0 = off)]\n"
         "                     [--layout plates|assembled (default plates: one plate per color)] [--lay-flat]\n"
-        "                     [--max-colors 1-16] [--max-plates 1-36] [--debug]\n";
+        "                     [--max-colors 1-16] [--max-plates 1-36] [--debug]\n"
+        "                     [--clearance mm (default 0 = off; gap between the parts, 0.15-0.2 suits most printers)]\n"
+        "                     [--pegs (square pegs and pockets between the parts)] [--peg-size mm (default 4)]\n"
+        "                     [--peg-length mm (default 4)] [--pegs-per-wall 1-8 (default 2)]\n"
+        "                     [--pocket-wall mm (default 1.2; material kept around a pocket)]\n"
+        "                     [--check-assembly (only warn about parts that cannot be pushed in)]\n";
 
     double ParseNumber(std::string_view text, double minimum, double maximum)
     {
@@ -184,6 +191,34 @@ namespace
                 {
                     options.layoutOptions.maxPlates =
                         static_cast<std::size_t>(ParseNumber(next(), 1, static_cast<double>(split::MaxPlates)));
+                }
+                else if (arg == "--clearance")
+                {
+                    options.jointOptions.clearance = ParseNumber(next(), 0, 2);
+                }
+                else if (arg == "--pegs")
+                {
+                    options.jointOptions.pegs = true;
+                }
+                else if (arg == "--peg-size")
+                {
+                    options.jointOptions.pegSize = ParseNumber(next(), 1, 50);
+                }
+                else if (arg == "--peg-length")
+                {
+                    options.jointOptions.pegLength = ParseNumber(next(), 1, 50);
+                }
+                else if (arg == "--pegs-per-wall")
+                {
+                    options.jointOptions.pegsPerWall = static_cast<std::size_t>(ParseNumber(next(), 1, 8));
+                }
+                else if (arg == "--pocket-wall")
+                {
+                    options.jointOptions.pocketWall = ParseNumber(next(), 0, 20);
+                }
+                else if (arg == "--check-assembly")
+                {
+                    options.jointOptions.checkAssembly = true;
                 }
                 else if (arg == "--debug")
                 {
@@ -311,6 +346,42 @@ namespace
                       << parts.surfaceSliverArea << " mm^2\n";
         }
 
+        if (result.joints.ran)
+        {
+            const auto &joints = result.joints;
+            const auto names = split::PartNames(result.partSolids, result.palette);
+            const auto direction = [](const split::Vec3 &d)
+            {
+                std::ostringstream text;
+                // Adding 0 after rounding turns -0.00 into 0.00.
+                const auto rounded = [](double value) { return std::round(value * 100.0) / 100.0 + 0.0; };
+                text << std::fixed << std::setprecision(2) << '(' << rounded(d[0]) << ", " << rounded(d[1]) << ", "
+                     << rounded(d[2]) << ')';
+                return text.str();
+            };
+            std::cout << "Joints: " << joints.pegs.size() << " pegs, " << joints.removedVolume
+                      << " mm^3 taken off the walls for the clearance\n";
+            for (const auto &peg : joints.pegs)
+            {
+                std::cout << "  peg on " << names[peg.part] << ", pocket in " << names[peg.pocket] << ": "
+                          << std::setprecision(1) << peg.size << " x " << peg.size << " x " << peg.length << " mm\n"
+                          << std::setprecision(3);
+            }
+            if (!joints.steps.empty())
+            {
+                std::cout << "  put together in this order, each part pushed in along the direction given:\n";
+            }
+            for (auto step = joints.steps.rbegin(); step != joints.steps.rend(); ++step)
+            {
+                std::cout << "    " << names[step->part] << ' ' << direction(split::Scale(step->direction, -1.0))
+                          << (step->blocked ? "  does not go in" : "") << '\n';
+            }
+            for (const auto &warning : joints.warnings)
+            {
+                std::cout << "  warning: " << warning << '\n';
+            }
+        }
+
         const auto &layout = result.layout;
         const auto &bed = layout.bed;
         if (layout.mode == split::LayoutMode::Plates)
@@ -390,7 +461,9 @@ int main(int argc, char **argv)
     {
         return RunMeshInfo(std::filesystem::path(argc == 3 ? argv[2] : DefaultPath));
     }
-    if (argc == 1 || std::string_view(argv[1]) == "--color-slices")
+    // The default model is a local sample that a downloaded copy does not have: show the help instead.
+    const bool noInput = argc == 1 && !std::filesystem::exists(DefaultPath);
+    if (!noInput && (argc == 1 || std::string_view(argv[1]) == "--color-slices"))
     {
         return run_color_slices(argc == 1 ? 0 : argc - 2, argc == 1 ? argv + 1 : argv + 2, DefaultPath);
     }
@@ -403,7 +476,9 @@ int main(int argc, char **argv)
         return RunMeshInfo(std::filesystem::path(argv[1]));
     }
 
-    std::cerr << "Usage: Mfa3dSplitter [file.3mf]\n"
+    std::cerr << "Splits a color-painted 3MF into one printable part per color region. For example:\n"
+                 "  Mfa3dSplitter --split model.3mf --output model_split.3mf --clearance 0.2 --pegs\n\n"
+                 "Usage: Mfa3dSplitter [file.3mf]\n"
                  "       Mfa3dSplitter --meshes [file.3mf]\n"
                  "       Mfa3dSplitter --color-slices [file.3mf] [--output dir] [--resolution cells] [--paint-depth mm]\n"
               << SplitUsage;

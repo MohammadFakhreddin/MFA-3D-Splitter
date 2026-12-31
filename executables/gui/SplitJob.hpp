@@ -24,6 +24,8 @@ struct SplitSettings
     double wallSmoothing = 1.5; // Voxels; 0 turns it off
     bool refine = true;         // Constrained random walk refinement of the color boundaries
     bool layFlat = false;       // Rest every part on its largest flat face on its plate
+    double clearance = 0.0;     // mm between the assembled parts; 0 turns it off
+    bool pegs = false;          // Square pegs and matching pockets between the parts
 };
 
 struct SplitOutcome
@@ -44,6 +46,8 @@ struct SplitOutcome
     std::string colorSource{};  // "Bambu/Orca paint" or "3MF colors"
     size_t colorCount = 0;
     size_t partCount = 0;
+    size_t pegCount = 0;
+    std::vector<std::string> warnings{}; // Pegs that do not fit, parts that cannot be pushed in, layout problems
     size_t inputTriangles = 0;
     double splitSeconds = 0.0;
     double loadSeconds = 0.0;

@@ -1,5 +1,7 @@
 #include "LogicalDevice.hpp"
 
+#include <algorithm>
+
 #include "BedrockAssert.hpp"
 #include "BedrockLog.hpp"
 #include "BedrockPlatforms.hpp"
@@ -137,6 +139,20 @@ namespace mfa
         MFA_ASSERT(_instance == nullptr);
         _instance = this;
 
+        // When the setup below throws, nothing may keep pointing at this half built object.
+        struct Guard
+        {
+            LogicalDevice * device;
+            ~Guard()
+            {
+                if (device->_isValid == false)
+                {
+                    SDL_DelEventWatch(SDLEventWatcher, device);
+                    _instance = nullptr;
+                }
+            }
+        } const guard{this};
+
         _applicationName = params.applicationName;
         _windowWidth = params.windowWidth;
         _windowHeight = params.windowHeight;
@@ -195,20 +211,49 @@ namespace mfa
 
         _surface = RB::CreateWindowSurface(_window, _vkInstance);
 
-        {// FindPhysicalDevice
-            auto const findPhysicalDeviceResult = RB::FindBestPhysicalDevice(_vkInstance);   // TODO Check again for retry count number
-            _physicalDevice = findPhysicalDeviceResult.physicalDevice;
+        // Take the best device whose driver actually works.
+        for (auto const & candidate : RB::FindPhysicalDevices(_vkInstance, _surface))
+        {
+            auto const queues = RB::FindQueueFamilies(candidate.physicalDevice, _surface);
+            auto const result = RB::CreateLogicalDevice(
+                candidate.physicalDevice,
+                queues.graphicQueueFamily,
+                queues.presentQueueFamily,
+                candidate.physicalDeviceFeatures,
+                params.extensionCount,
+                params.extensions
+            );
+            if (result.device == nullptr)
+            {
+                MFA_LOG_WARN("%s does not work, trying the next device", candidate.physicalDeviceProperties.deviceName);
+                continue;
+            }
+
+            _vkDevice = result.device;
+            _physicalMemoryProperties = result.physicalMemoryProperties;
+            _physicalDevice = candidate.physicalDevice;
             // I'm not sure if this is a correct thing to do but currently I'm enabling all gpu features.
-            _physicalDeviceFeatures = findPhysicalDeviceResult.physicalDeviceFeatures;
-            _maxSampleCount = findPhysicalDeviceResult.maxSampleCount;                    // TODO It should be a setting
-            _physicalDeviceProperties = findPhysicalDeviceResult.physicalDeviceProperties;
-            std::string message = "Supported physical device features are:";
-            message += "\nSample rate shading support: ";
-            message += _physicalDeviceFeatures.sampleRateShading ? "True" : "False";
-            message += "\nSampler anisotropy support: ";
-            message += _physicalDeviceFeatures.samplerAnisotropy ? "True" : "False";
-            MFA_LOG_INFO("%s", message.c_str());
+            _physicalDeviceFeatures = candidate.physicalDeviceFeatures;
+            _maxSampleCount = candidate.maxSampleCount;                    // TODO It should be a setting
+            _physicalDeviceProperties = candidate.physicalDeviceProperties;
+            _graphicQueueFamily = queues.graphicQueueFamily;
+            _computeQueueFamily = queues.computeQueueFamily;
+            _presentQueueFamily = queues.presentQueueFamily;
+            break;
         }
+        if (_vkDevice == VK_NULL_HANDLE)
+        {
+            MFA_CRASH("No graphics device was found that can draw with Vulkan");
+        }
+        MFA_LOG_INFO(
+            "Using %s, Vulkan %d.%d.%d, driver version 0x%x, %dx MSAA",
+            _physicalDeviceProperties.deviceName,
+            VK_VERSION_MAJOR(_physicalDeviceProperties.apiVersion),
+            VK_VERSION_MINOR(_physicalDeviceProperties.apiVersion),
+            VK_VERSION_PATCH(_physicalDeviceProperties.apiVersion),
+            _physicalDeviceProperties.driverVersion,
+            static_cast<int>(_maxSampleCount)
+        );
 
         // Find surface capabilities
         _surfaceCapabilities = RB::GetSurfaceCapabilities(_physicalDevice, _surface);
@@ -221,32 +266,6 @@ namespace mfa
             _surfaceCapabilities.currentExtent.width,
             _surfaceCapabilities.currentExtent.height
         );
-
-        if (RB::CheckSwapChainSupport(_physicalDevice) == false)
-        {
-            MFA_LOG_ERROR("Swapchain is not supported on this device");
-            return;
-        }
-
-        {// Trying to find queue family
-            auto const result = RB::FindQueueFamilies(_physicalDevice, _surface);
-            _graphicQueueFamily = result.graphicQueueFamily;
-            _computeQueueFamily = result.computeQueueFamily;
-            _presentQueueFamily = result.presentQueueFamily;
-        }
-
-        {
-            auto result = RB::CreateLogicalDevice(
-                _physicalDevice,
-                _graphicQueueFamily,
-                _presentQueueFamily,
-                _physicalDeviceFeatures,
-                params.extensionCount,
-                params.extensions
-            );
-            _vkDevice = result.device;
-            _physicalMemoryProperties = result.physicalMemoryProperties;
-        }
 
         // Get graphics and presentation queues (which may be the same)
         _graphicQueue = RB::GetQueueByFamilyIndex(
@@ -352,7 +371,7 @@ namespace mfa
             RB::EndAndSubmitSingleTimeCommand(_vkDevice, *GetGraphicCommandPool(), GetGraphicQueue(), commandBuffer);
         }
 
-        SDL_DelEventWatch(SDLEventWatcher, _window);
+        SDL_DelEventWatch(SDLEventWatcher, this);
 
         // Graphic
         _graphicCommandBuffer.reset();
@@ -385,6 +404,10 @@ namespace mfa
         RB::DestroySemaphore(
             _vkDevice,
             _presentSemaphores
+        );
+        RB::DestroySemaphore(
+            _vkDevice,
+            _renderFinishedSemaphores
         );
         RB::DestroyFence(
             _vkDevice,
@@ -446,7 +469,8 @@ namespace mfa
         );
         fenceIsSignaledOnce = false;
 
-        if (result == VK_ERROR_OUT_OF_DATE_KHR || result == VK_SUBOPTIMAL_KHR)
+        // A suboptimal image was still acquired and its semaphore signaled, so it has to be drawn and presented.
+        if (result == VK_ERROR_OUT_OF_DATE_KHR)
         {
             _windowResized = true;
             fenceIsSignaledOnce = true;
@@ -573,6 +597,25 @@ namespace mfa
     uint32_t LogicalDevice::GetSwapChainImageCount() noexcept
     {
         return _instance != nullptr ? _instance->_swapChainImageCount : 0;
+    }
+
+    //-------------------------------------------------------------------------------------------------
+
+    void LogicalDevice::SetSwapChainImageCount(uint32_t const count)
+    {
+        if (_instance != nullptr)
+        {
+            _instance->_swapChainImageCount = count;
+            auto & semaphores = _instance->_renderFinishedSemaphores;
+            if (semaphores.size() < count)
+            {
+                auto const added = RB::CreateSemaphores(
+                    _instance->_vkDevice,
+                    count - static_cast<uint32_t>(semaphores.size())
+                );
+                semaphores.insert(semaphores.end(), added.begin(), added.end());
+            }
+        }
     }
 
     //-------------------------------------------------------------------------------------------------
@@ -988,7 +1031,7 @@ namespace mfa
                 VK_PIPELINE_STAGE_VERTEX_INPUT_BIT
             };
 
-            std::vector<VkSemaphore> graphicSignalSemaphores{};
+            std::vector<VkSemaphore> graphicSignalSemaphores{ _renderFinishedSemaphores[recordState.imageIndex] };
 
             auto graphicCommandBuffer = Internal_GetGraphicCommandBuffer(recordState);
 
@@ -1028,8 +1071,13 @@ namespace mfa
 
         VkPresentInfoKHR presentInfo = {};
         presentInfo.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR;
-        presentInfo.waitSemaphoreCount = 0;
-        presentInfo.pWaitSemaphores = nullptr;
+        // Only a graphics submission signals the semaphore.
+        auto const & history = recordState.commandBufferHistory;
+        if (std::find(history.begin(), history.end(), RT::CommandBufferType::Graphic) != history.end())
+        {
+            presentInfo.waitSemaphoreCount = 1;
+            presentInfo.pWaitSemaphores = &_renderFinishedSemaphores[recordState.imageIndex];
+        }
         presentInfo.swapchainCount = 1;
         presentInfo.pSwapchains = &swapChain;
         presentInfo.pImageIndices = &recordState.imageIndex;

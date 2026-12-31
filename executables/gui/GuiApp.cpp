@@ -30,6 +30,8 @@
 #include <commdlg.h>
 #include <windows.h>
 
+#else
+#include <sys/wait.h>
 #endif
 
 using namespace mfa;
@@ -49,6 +51,50 @@ namespace
     constexpr std::array<float, 7> ExplodeSteps{0.0f, 0.25f, 0.5f, 0.75f, 1.0f, 1.5f, 2.0f};
     constexpr std::array<int, 7> ResolutionSteps{64, 128, 192, 256, 320, 384, 512};
     constexpr std::array<double, 6> SmoothingSteps{0.0, 0.5, 1.0, 1.5, 2.0, 3.0};
+    constexpr std::array<double, 8> ClearanceSteps{0.0, 0.1, 0.15, 0.2, 0.25, 0.3, 0.4, 0.5};
+    constexpr size_t WarningRowCount = 4; // #warning-0 .. in index.html
+
+#if defined(_WIN32) == false
+    // Asks for a file with zenity (GNOME's dialog tool, in every distribution). Returns false when zenity is missing;
+    // `path` stays empty when the dialog is cancelled. A non-empty `suggested` makes it a save dialog.
+    bool AskForFile(std::string const &title, std::string const &suggested, std::string &path)
+    {
+        auto const quote = [](std::string const &text) -> std::string
+        {
+            std::string quoted = "'";
+            for (char const c : text)
+            {
+                quoted += c == '\'' ? std::string("'\\''") : std::string(1, c);
+            }
+            return quoted + "'";
+        };
+        std::string command = "zenity --file-selection --title=" + quote(title);
+        if (suggested.empty())
+        {
+            command += " --file-filter='Meshes | *.3mf *.gltf *.glb' --file-filter='All files | *'";
+        }
+        else
+        {
+            command += " --save --confirm-overwrite --filename=" + quote(suggested);
+        }
+        auto *const pipe = popen((command + " 2>/dev/null").c_str(), "r");
+        if (pipe == nullptr)
+        {
+            return false;
+        }
+        std::array<char, 4096> buffer{};
+        while (std::fgets(buffer.data(), static_cast<int>(buffer.size()), pipe) != nullptr)
+        {
+            path += buffer.data();
+        }
+        int const status = pclose(pipe);
+        if (path.empty() == false && path.back() == '\n')
+        {
+            path.pop_back();
+        }
+        return WIFEXITED(status) && WEXITSTATUS(status) != 127; // 127: the shell found no zenity
+    }
+#endif
 
     // Unselected parts while one is selected: mostly background gray, little highlight.
     glm::vec3 const DimColor{0.20f, 0.21f, 0.24f};
@@ -745,6 +791,27 @@ void GuiApp::BindUI()
     _webView->AddClickListener("btn-res-up", [stepResolution]() -> void { stepResolution(+1); });
     _webView->AddClickListener("btn-smooth-down", [stepSmoothing]() -> void { stepSmoothing(-1); });
     _webView->AddClickListener("btn-smooth-up", [stepSmoothing]() -> void { stepSmoothing(+1); });
+    auto const stepClearance = [this](int const step) -> void
+    {
+        auto const current = std::ranges::find(ClearanceSteps, _splitSettings.clearance);
+        auto index = current == ClearanceSteps.end() ? 0 : static_cast<int>(current - ClearanceSteps.begin());
+        index = std::clamp(index + step, 0, static_cast<int>(ClearanceSteps.size()) - 1);
+        _splitSettings.clearance = ClearanceSteps[index];
+        RefreshUI();
+    };
+    _webView->AddClickListener("btn-clearance-down", [stepClearance]() -> void { stepClearance(-1); });
+    _webView->AddClickListener("btn-clearance-up", [stepClearance]() -> void { stepClearance(+1); });
+    _webView->AddClickListener("btn-pegs",
+                               [this]() -> void
+                               {
+                                   _splitSettings.pegs = !_splitSettings.pegs;
+                                   // Pegs need a gap to go in; start with one that suits most printers.
+                                   if (_splitSettings.pegs && _splitSettings.clearance == 0.0)
+                                   {
+                                       _splitSettings.clearance = 0.2;
+                                   }
+                                   RefreshUI();
+                               });
     _webView->AddClickListener("btn-refine",
                                [this]() -> void
                                {
@@ -810,7 +877,15 @@ void GuiApp::OpenFileDialog()
     }
     LoadFile(WideToUtf8(fileName.data()));
 #else
-    SetStatus("No file dialog on this platform yet: drop a file on the window.", "error");
+    std::string path{};
+    if (AskForFile("Open mesh", "", path) == false)
+    {
+        SetStatus("Install zenity for the file dialog, or drop a file on the window.", "error");
+    }
+    else if (path.empty() == false)
+    {
+        LoadFile(path);
+    }
 #endif
 }
 
@@ -1233,6 +1308,8 @@ void GuiApp::PollSplit()
         .colorSource = outcome.colorSource,
         .colorCount = outcome.colorCount,
         .partCount = outcome.partCount,
+        .pegCount = outcome.pegCount,
+        .warnings = outcome.warnings,
         .seconds = outcome.splitSeconds,
     };
 
@@ -1316,7 +1393,31 @@ void GuiApp::SaveSplitAs()
     }
     SetStatus("Saved " + Ellipsize(FileNameOf(WideToUtf8(fileName.data())), 40) + ".", "ok");
 #else
-    SetStatus("The split is at " + ToAscii(_splitSummary.outputPath), "ok");
+    auto const source = std::filesystem::path(_splitSummary.outputPath);
+    std::string path{};
+    if (AskForFile("Save split model",
+                   (std::filesystem::path(_splitSummary.sourcePath).parent_path() / source.filename()).string(),
+                   path) == false)
+    {
+        SetStatus("The split is at " + ToAscii(_splitSummary.outputPath), "ok");
+        return;
+    }
+    if (path.empty())
+    {
+        return;
+    }
+    if (std::filesystem::path(path).extension().empty())
+    {
+        path += ".3mf";
+    }
+    std::error_code error{};
+    std::filesystem::copy_file(source, path, std::filesystem::copy_options::overwrite_existing, error);
+    if (error)
+    {
+        SetStatus("Could not save: " + ToAscii(error.message()), "error");
+        return;
+    }
+    SetStatus("Saved " + Ellipsize(FileNameOf(path), 40) + ".", "ok");
 #endif
 }
 
@@ -1578,6 +1679,10 @@ void GuiApp::RefreshUI()
     web.SetTextById("split-smoothing", FormatFloat("%.1f", _splitSettings.wallSmoothing).c_str());
     web.SetTextById("btn-refine", _splitSettings.refine ? "On" : "Off");
     SetClass("btn-refine", "on", _splitSettings.refine);
+    web.SetTextById("split-clearance",
+                    _splitSettings.clearance > 0.0 ? FormatFloat("%.2f", _splitSettings.clearance).c_str() : "Off");
+    web.SetTextById("btn-pegs", _splitSettings.pegs ? "On" : "Off");
+    SetClass("btn-pegs", "on", _splitSettings.pegs);
     web.SetTextById("btn-lay-flat", _splitSettings.layFlat ? "On" : "Off");
     SetClass("btn-lay-flat", "on", _splitSettings.layFlat);
     SetClass("btn-lay-flat", "disabled", busy);
@@ -1617,6 +1722,7 @@ void GuiApp::RefreshUI()
             (std::to_string(_splitSummary.colorCount) + " (" + Ellipsize(ToAscii(_splitSummary.colorSource), 18) + ")")
                 .c_str());
         web.SetTextById("split-parts", FormatCount(_splitSummary.partCount).c_str());
+        web.SetTextById("split-pegs", FormatCount(_splitSummary.pegCount).c_str());
         web.SetTextById("split-time", FormatSeconds(_splitSummary.seconds).c_str());
         std::string plates = "- (not shown)";
         if (HasPlates())
@@ -1629,6 +1735,21 @@ void GuiApp::RefreshUI()
             plates = "1 (assembled)";
         }
         web.SetTextById("split-plates", plates.c_str());
+    }
+
+    auto const &warnings = _splitSummary.warnings;
+    SetClass("warnings", "hidden", _splitSummary.valid == false || _model.isSplitResult == false || warnings.empty());
+    for (size_t row = 0; row < WarningRowCount; ++row)
+    {
+        // The last row stands for all that do not fit.
+        std::string text = row < warnings.size() ? warnings[row] : "";
+        if (row + 1 == WarningRowCount && warnings.size() > WarningRowCount)
+        {
+            text = "... and " + std::to_string(warnings.size() - row) + " more";
+        }
+        auto const id = "warning-" + std::to_string(row);
+        SetClass(id.c_str(), "hidden", text.empty());
+        web.SetTextById(id.c_str(), ToAscii(text).c_str());
     }
 
     // View ---------------------------------------------------------------------------------------------------------
@@ -1981,10 +2102,11 @@ void GuiApp::LogState() const
     }
     MFA_LOG_INFO(
         "state: model=%s parts=%zu selected=%d isolate=%d explode=%.2f visible=%s resolution=%d smoothing=%.1f "
-        "refine=%d layFlat=%d view=%s plates=%zu splitRunning=%d splitValid=%d status=\"%s\"",
+        "refine=%d layFlat=%d clearance=%.2f pegs=%d view=%s plates=%zu splitRunning=%d splitValid=%d status=\"%s\"",
         _hasModel ? FileNameOf(_model.path).c_str() : "-", _parts.size(), _selected, _isolate ? 1 : 0,
         ExplodeSteps[static_cast<size_t>(_explodeStep)], visible.c_str(), _splitSettings.resolution,
         _splitSettings.wallSmoothing, _splitSettings.refine ? 1 : 0, _splitSettings.layFlat ? 1 : 0,
+        _splitSettings.clearance, _splitSettings.pegs ? 1 : 0,
         HasPlates() ? (_viewMode == ViewMode::Plates ? "plates" : "assembled") : "model",
         HasPlates() ? _layout.plates.size() : size_t{0}, IsSplitRunning() ? 1 : 0,
         _splitSummary.valid ? 1 : 0, _statusText.c_str());

@@ -4,6 +4,8 @@
 #include "BedrockLog.hpp"
 #include "BedrockFile.hpp"
 
+#include <filesystem>
+
 namespace mfa::Importer
 {
 
@@ -57,6 +59,11 @@ namespace mfa::Importer
         std::string const & stage
     )
 	{
+		// An installed app ships only the compiled shaders, so it runs without the Vulkan SDK.
+		if (std::filesystem::exists(inputPath) == false && std::filesystem::exists(outputPath))
+		{
+			return true;
+		}
 		std::string command = "";
 		MFA_STRING(
 			command,

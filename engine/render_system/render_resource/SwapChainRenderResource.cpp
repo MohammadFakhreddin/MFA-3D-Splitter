@@ -18,6 +18,7 @@ namespace mfa
             LogicalDevice::GetSurfaceFormat(),
             nullptr
         );
+        LogicalDevice::SetSwapChainImageCount(static_cast<uint32_t>(mSwapChainImages->swapChainImages.size()));
     }
 
     //-------------------------------------------------------------------------------------------------
@@ -55,6 +56,7 @@ namespace mfa
             LogicalDevice::GetSurfaceFormat(),
             oldSwapChainImages->swapChain
         );
+        LogicalDevice::SetSwapChainImageCount(static_cast<uint32_t>(mSwapChainImages->swapChainImages.size()));
     }
 
     //-------------------------------------------------------------------------------------------------

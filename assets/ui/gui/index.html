@@ -49,6 +49,17 @@
             <div class="label">Lay flat</div>
             <div id="btn-lay-flat" class="button small toggle">-</div>
         </div>
+        <div class="row stepper">
+            <div class="label">Clearance</div>
+            <div id="btn-clearance-down" class="button small">-</div>
+            <div id="split-clearance" class="value step-value">-</div>
+            <div id="btn-clearance-up" class="button small">+</div>
+            <div class="unit">mm</div>
+        </div>
+        <div class="row stepper">
+            <div class="label">Pegs</div>
+            <div id="btn-pegs" class="button small toggle">-</div>
+        </div>
         <div class="buttons split-buttons">
             <div id="btn-split" class="button primary">Split by color</div>
             <div id="btn-original" class="button hidden">Show original</div>
@@ -57,6 +68,7 @@
         <div id="split-results" class="results hidden">
             <div class="row"><div class="label">Colors</div><div id="split-colors" class="value">-</div></div>
             <div class="row"><div class="label">Parts</div><div id="split-parts" class="value">-</div></div>
+            <div class="row"><div class="label">Pegs</div><div id="split-pegs" class="value">-</div></div>
             <div class="row"><div class="label">Plates</div><div id="split-plates" class="value">-</div></div>
             <div class="row"><div class="label">Split time</div><div id="split-time" class="value">-</div></div>
             <div class="buttons split-buttons">
@@ -123,6 +135,14 @@
 
     <div id="viewport">
         <div id="drop-hint" class="drop-hint">Drop a mesh here</div>
+    </div>
+
+    <div id="warnings" class="warnings hidden">
+        <div class="warnings-title">Check before printing</div>
+        <div id="warning-0" class="warning hidden">-</div>
+        <div id="warning-1" class="warning hidden">-</div>
+        <div id="warning-2" class="warning hidden">-</div>
+        <div id="warning-3" class="warning hidden">-</div>
     </div>
 </body>
 </html>

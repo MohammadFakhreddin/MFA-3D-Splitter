@@ -15,6 +15,7 @@ else()
 endif()
 option(MFA_BUILD_CLI "Build the Mfa3dSplitter command-line tool" ${MFA_IS_TOP_LEVEL})
 option(MFA_BUILD_GUI "Build the MfaGui mesh inspector (needs Vulkan, SDL2 and the engine modules)" ${MFA_IS_TOP_LEVEL})
+option(MFA_BUILD_TESTS "Build the split library's tests (run them with ctest)" OFF)
 
 if(MFA_IS_TOP_LEVEL)
     set(CMAKE_EXPORT_COMPILE_COMMANDS ON CACHE BOOL "Generate compile commands for clangd")
@@ -119,6 +120,11 @@ add_subdirectory(submodules/manifold EXCLUDE_FROM_ALL)
 add_subdirectory(executables/cli)
 if(NOT MFA_BUILD_CLI)
     set_target_properties(Mfa3dSplitter PROPERTIES EXCLUDE_FROM_ALL ON)
+endif()
+
+if(MFA_BUILD_TESTS)
+    enable_testing()
+    add_subdirectory(tests)
 endif()
 
 #################################################################################

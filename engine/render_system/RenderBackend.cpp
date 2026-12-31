@@ -3,11 +3,14 @@
 #include "BedrockLog.hpp"
 #include "BedrockAssert.hpp"
 #include "BedrockString.hpp"
+#include "LogicalDevice.hpp"
 #include "ScopeLock.hpp"
 
 #include <algorithm>
 #include <cstdio>
 #include <set>
+#include <stdexcept>
+#include <string>
 #include <vector>
 
 namespace mfa::RenderBackend
@@ -202,24 +205,16 @@ namespace mfa::RenderBackend
 
     static std::set<std::string> QuerySupportedDeviceExtensions(VkPhysicalDevice const & physicalDevice)
     {
-        static std::set<std::string> supportedExtensions{};
-        static bool extensionsAreSet = false;
+        uint32_t count = 0;
+        vkEnumerateDeviceExtensionProperties(physicalDevice, nullptr, &count, nullptr);
+        std::vector<VkExtensionProperties> extensions(count);
+        vkEnumerateDeviceExtensionProperties(physicalDevice, nullptr, &count, extensions.data());
 
-        if (extensionsAreSet == false)
+        std::set<std::string> supportedExtensions{};
+        for (auto const & extension : extensions)
         {
-            uint32_t count;
-            vkEnumerateDeviceExtensionProperties(physicalDevice, nullptr, &count, nullptr); //get number of extensions
-
-            std::vector<VkExtensionProperties> extensions(count);
-            vkEnumerateDeviceExtensionProperties(physicalDevice, nullptr, &count, extensions.data()); //populate buffer
-
-            for (auto const & extension : extensions)
-            {
-                supportedExtensions.insert(extension.extensionName);
-            }
-            extensionsAreSet = true;
+            supportedExtensions.insert(extension.extensionName);
         }
-
         return supportedExtensions;
     }
 
@@ -255,7 +250,13 @@ namespace mfa::RenderBackend
     )
     {
         //https://stackoverflow.com/questions/61603693/sdl2-does-not-see-joystick-but-os-does
-        SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS | SDL_INIT_JOYSTICK | SDL_INIT_AUDIO);
+        if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS) != 0)
+        {
+            throw std::runtime_error(std::string("Could not open a display: ") + SDL_GetError());
+        }
+        // Not having a joystick or a sound card must not stop the window from opening.
+        SDL_InitSubSystem(SDL_INIT_JOYSTICK);
+        SDL_InitSubSystem(SDL_INIT_AUDIO);
         auto * window = SDL_CreateWindow(
             windowName.c_str(),
             posX,
@@ -263,8 +264,10 @@ namespace mfa::RenderBackend
             windowWidth, windowHeight,
             SDL_WINDOW_SHOWN /*| SDL_WINDOW_FULLSCREEN */ | SDL_WINDOW_VULKAN
         );
-        MFA_ASSERT(window != nullptr);
-        // SDL_CheckForError();
+        if (window == nullptr)
+        {
+            throw std::runtime_error(std::string("Could not open a Vulkan window: ") + SDL_GetError());
+        }
         return window;
     }
 
@@ -352,8 +355,13 @@ namespace mfa::RenderBackend
             .ppEnabledExtensionNames = supportedExtensions.data()
         };
         VkInstance instance = nullptr;
-        VK_Check(vkCreateInstance(&instanceInfo, nullptr, &instance));
-        MFA_ASSERT(instance != nullptr);
+        auto const result = vkCreateInstance(&instanceInfo, nullptr, &instance);
+        if (result != VK_SUCCESS || instance == nullptr)
+        {
+            throw std::runtime_error(
+                "No usable Vulkan graphics driver was found (vkCreateInstance returned " + std::to_string(result) + ")"
+            );
+        }
         return instance;
     }
 
@@ -396,79 +404,85 @@ namespace mfa::RenderBackend
 
     //-------------------------------------------------------------------------------------------------
 
-    FindPhysicalDeviceResult FindBestPhysicalDevice(VkInstance instance)
+    static bool CanDrawToSurface(VkPhysicalDevice physicalDevice, VkSurfaceKHR windowSurface)
     {
-        FindPhysicalDeviceResult result {};
-
-        uint32_t deviceCount = 0;
-        //Getting number of physical devices
-        VK_Check(vkEnumeratePhysicalDevices(
-            instance,
-            &deviceCount,
-            nullptr
-        ));
-        MFA_ASSERT(deviceCount > 0);
-
-        std::vector<VkPhysicalDevice> devices(deviceCount);
-        const auto phyDevResult = vkEnumeratePhysicalDevices(
-            instance,
-            &deviceCount,
-            devices.data()
-        );
-        //TODO Search about incomplete
-        MFA_ASSERT(phyDevResult == VK_SUCCESS || phyDevResult == VK_INCOMPLETE);
-
-        for (uint32_t i = 0; i < deviceCount; ++i)
+        if (QuerySupportedDeviceExtensions(physicalDevice).contains(VK_KHR_SWAPCHAIN_EXTENSION_NAME) == false)
         {
-            auto device = devices[i];
-
-            VkPhysicalDeviceProperties properties{};
-
-            vkGetPhysicalDeviceProperties(device, &properties);
-
-            VkPhysicalDeviceFeatures features{};
-
-            vkGetPhysicalDeviceFeatures(device, &features);
-
-
-            /*MFA_LOG_INFO(
-                "Device number %d\nName: %s\nApi version: %d.%d.%d"
-                , i
-                , properties.deviceName
-                , VK_VERSION_MAJOR(properties.apiVersion)
-                , VK_VERSION_MINOR(properties.apiVersion)
-                , VK_VERSION_PATCH(properties.apiVersion)
-            );*/
-
-            auto deviceName = std::string(
-                properties.deviceName,
-                strlen(properties.deviceName)
-            );
-
-            deviceName = String::ToLowerCase(deviceName.c_str());
-
-            bool isNvidia = deviceName.find("nvidia") != std::string::npos;
-            bool isAmd = deviceName.find("amd") != std::string::npos;
-
-            if (i == 0 || isNvidia == true || isAmd == true)
-            {
-                result.physicalDevice = device;
-                result.physicalDeviceFeatures = features;
-                result.physicalDeviceProperties = properties;
-                if (isNvidia == true || isAmd == true)
-                {
-                    // We found an ideal device
-                    break;
-                }
-            }
+            return false;
         }
 
-        result.maxSampleCount = ComputeMaxUsableSampleCount(result.physicalDeviceProperties);
+        uint32_t familyCount = 0;
+        vkGetPhysicalDeviceQueueFamilyProperties(physicalDevice, &familyCount, nullptr);
+        std::vector<VkQueueFamilyProperties> families(familyCount);
+        vkGetPhysicalDeviceQueueFamilyProperties(physicalDevice, &familyCount, families.data());
 
-        MFA_LOG_INFO("Selected device name: %s", result.physicalDeviceProperties.deviceName);
+        bool hasGraphics = false;
+        bool hasCompute = false;
+        bool hasPresent = false;
+        for (uint32_t i = 0; i < familyCount; ++i)
+        {
+            hasGraphics |= (families[i].queueFlags & VK_QUEUE_GRAPHICS_BIT) != 0;
+            hasCompute |= (families[i].queueFlags & VK_QUEUE_COMPUTE_BIT) != 0;
+            VkBool32 canPresent = VK_FALSE;
+            vkGetPhysicalDeviceSurfaceSupportKHR(physicalDevice, i, windowSurface, &canPresent);
+            hasPresent |= canPresent == VK_TRUE;
+        }
+        return hasGraphics && hasCompute && hasPresent;
+    }
 
-        return result;
+    //-------------------------------------------------------------------------------------------------
 
+    std::vector<FindPhysicalDeviceResult> FindPhysicalDevices(VkInstance instance, VkSurfaceKHR windowSurface)
+    {
+        uint32_t deviceCount = 0;
+        vkEnumeratePhysicalDevices(instance, &deviceCount, nullptr);
+        std::vector<VkPhysicalDevice> devices(deviceCount);
+        vkEnumeratePhysicalDevices(instance, &deviceCount, devices.data());
+        devices.resize(deviceCount);
+
+        auto const rank = [](VkPhysicalDeviceType const type) -> int
+        {
+            switch (type)
+            {
+                case VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU: return 0;
+                case VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU: return 1;
+                case VK_PHYSICAL_DEVICE_TYPE_VIRTUAL_GPU: return 2;
+                case VK_PHYSICAL_DEVICE_TYPE_OTHER: return 3;
+                default: return 4; // Software rendering
+            }
+        };
+
+        std::vector<FindPhysicalDeviceResult> results{};
+        for (auto const device : devices)
+        {
+            FindPhysicalDeviceResult result{};
+            result.physicalDevice = device;
+            vkGetPhysicalDeviceProperties(device, &result.physicalDeviceProperties);
+            vkGetPhysicalDeviceFeatures(device, &result.physicalDeviceFeatures);
+
+            if (CanDrawToSurface(device, windowSurface) == false)
+            {
+                MFA_LOG_WARN("%s cannot draw to this window, skipping it", result.physicalDeviceProperties.deviceName);
+                continue;
+            }
+
+            result.maxSampleCount = ComputeMaxUsableSampleCount(result.physicalDeviceProperties);
+            // 8x and 16x cost hundreds of megabytes per window, too much without dedicated video memory.
+            if (
+                result.physicalDeviceProperties.deviceType != VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU &&
+                result.maxSampleCount > VK_SAMPLE_COUNT_4_BIT
+            )
+            {
+                result.maxSampleCount = VK_SAMPLE_COUNT_4_BIT;
+            }
+            results.emplace_back(result);
+        }
+
+        std::stable_sort(results.begin(), results.end(), [&rank](auto const & a, auto const & b)
+        {
+            return rank(a.physicalDeviceProperties.deviceType) < rank(b.physicalDeviceProperties.deviceType);
+        });
+        return results;
     }
 
     //-------------------------------------------------------------------------------------------------
@@ -476,11 +490,10 @@ namespace mfa::RenderBackend
     VkSurfaceKHR CreateWindowSurface(SDL_Window * window, VkInstance_T * instance)
     {
         VkSurfaceKHR ret{};
-        SDL_Check(SDL_Vulkan_CreateSurface(
-            window,
-            instance,
-            &ret
-        ));
+        if (SDL_Vulkan_CreateSurface(window, instance, &ret) != SDL_TRUE)
+        {
+            throw std::runtime_error(std::string("Could not connect Vulkan to the window: ") + SDL_GetError());
+        }
         return ret;
     }
 
@@ -709,8 +722,14 @@ namespace mfa::RenderBackend
         deviceCreateInfo.ppEnabledLayerNames = DebugLayers.data();
 
 
-        VK_Check(vkCreateDevice(physicalDevice, &deviceCreateInfo, nullptr, &logicalDevice.device));
-        MFA_ASSERT(logicalDevice.device != nullptr);
+        auto const createResult = vkCreateDevice(physicalDevice, &deviceCreateInfo, nullptr, &logicalDevice.device);
+        if (createResult != VK_SUCCESS || logicalDevice.device == nullptr)
+        {
+            // The caller decides whether there is another device to try.
+            MFA_LOG_WARN("vkCreateDevice failed with code %d", static_cast<int>(createResult));
+            logicalDevice.device = nullptr;
+            return logicalDevice;
+        }
         //MFA_LOG_INFO("Logical device create was successful");
         vkGetPhysicalDeviceMemoryProperties(physicalDevice, &logicalDevice.physicalMemoryProperties);
 
@@ -1301,7 +1320,7 @@ namespace mfa::RenderBackend
         VkPipelineMultisampleStateCreateInfo multi_sample_state_create_info = {};
         multi_sample_state_create_info.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
         multi_sample_state_create_info.rasterizationSamples = options.rasterizationSamples;
-        multi_sample_state_create_info.sampleShadingEnable = VK_TRUE;
+        multi_sample_state_create_info.sampleShadingEnable = LogicalDevice::GetPhysicalDeviceFeatures().sampleRateShading;
         multi_sample_state_create_info.minSampleShading = 0.5f; // It can be in range of 0 to 1. Min fraction for sample shading; closer to one is smooth
         multi_sample_state_create_info.alphaToCoverageEnable = VK_FALSE;
         multi_sample_state_create_info.alphaToOneEnable = VK_FALSE;
@@ -1589,7 +1608,11 @@ namespace mfa::RenderBackend
         createInfo.oldSwapchain = oldSwapChain;
 
         VkSwapchainKHR swapChain{};
-        VK_Check(vkCreateSwapchainKHR(device, &createInfo, nullptr, &swapChain));
+        auto const createResult = vkCreateSwapchainKHR(device, &createInfo, nullptr, &swapChain);
+        if (createResult != VK_SUCCESS)
+        {
+            throw std::runtime_error("Could not create the swap chain, Vulkan error " + std::to_string(createResult));
+        }
 
         //MFA_LOG_INFO("Created swap chain");
 
@@ -1659,6 +1682,15 @@ namespace mfa::RenderBackend
         for (uint8_t index = 0; index < availableFormatsCount; index++)
         {
             if (availableFormats[index].format == VK_FORMAT_R8G8B8A8_UNORM)
+            {
+                return availableFormats[index];
+            }
+        }
+
+        // Many Linux drivers only offer the other channel order. An sRGB format would wash out all colors.
+        for (uint8_t index = 0; index < availableFormatsCount; index++)
+        {
+            if (availableFormats[index].format == VK_FORMAT_B8G8R8A8_UNORM)
             {
                 return availableFormats[index];
             }
@@ -2738,12 +2770,50 @@ namespace mfa::RenderBackend
             .size = size
         };
 
+        // Frames submitted earlier may still be reading the buffer.
+        VkBufferMemoryBarrier const beforeCopy{
+            .sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER,
+            .srcAccessMask = VK_ACCESS_MEMORY_WRITE_BIT,
+            .dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT,
+            .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+            .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+            .buffer = destinationBuffer,
+            .offset = 0,
+            .size = VK_WHOLE_SIZE
+        };
+        PipelineBarrier(
+            commandBuffer,
+            VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
+            VK_PIPELINE_STAGE_TRANSFER_BIT,
+            1,
+            &beforeCopy
+        );
+
         vkCmdCopyBuffer(
             commandBuffer,
             sourceBuffer,
             destinationBuffer,
             1,
             &copyRegion
+        );
+
+        // Everything that uses the buffer from here on has to see the new data.
+        VkBufferMemoryBarrier const afterCopy{
+            .sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER,
+            .srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT,
+            .dstAccessMask = VK_ACCESS_MEMORY_READ_BIT,
+            .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+            .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+            .buffer = destinationBuffer,
+            .offset = 0,
+            .size = VK_WHOLE_SIZE
+        };
+        PipelineBarrier(
+            commandBuffer,
+            VK_PIPELINE_STAGE_TRANSFER_BIT,
+            VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
+            1,
+            &afterCopy
         );
     }
 

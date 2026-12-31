@@ -82,6 +82,9 @@ namespace mfa
         [[nodiscard]]
         static uint32_t GetSwapChainImageCount() noexcept;
 
+        // The driver may create more images than we ask for, so the swap chain reports the real number.
+        static void SetSwapChainImageCount(uint32_t count);
+
         [[nodiscard]]
         static uint32_t GetMaxFramePerFlight() noexcept;
 
@@ -271,6 +274,8 @@ namespace mfa
         std::vector<VkSemaphore> _computeSemaphores {};
 
         std::vector<VkSemaphore> _presentSemaphores {};
+        // One per swap chain image: signaled when drawing is done, so presenting waits for it.
+        std::vector<VkSemaphore> _renderFinishedSemaphores {};
 
         VkFormat _depthFormat {};
         VkSurfaceFormatKHR _surfaceFormat{};

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ColorInput.hpp"
+#include "Joints.hpp"
 #include "Layout.hpp"
 #include "MeshRepair.hpp"
 #include "PartExtraction.hpp"
@@ -26,6 +27,7 @@ namespace mfa::split
         MeshRepairOptions repairOptions;
         int resolution = 256;
         PartOptions partOptions;
+        JointOptions jointOptions; // clearance and pegs, off by default
         LayoutOptions layoutOptions;
         bool debug = false; // also write the surface labels before and after refinement
         LogFunction log;    // progress messages; may be empty
@@ -48,6 +50,7 @@ namespace mfa::split
         RefineReport refine;
         VolumeReport volume;
         PartReport parts;
+        JointReport joints;
         std::vector<PartSummary> partSummaries;
         Layout layout;                               // where the parts are in the output
         std::filesystem::path output;                // the split model
@@ -60,8 +63,8 @@ namespace mfa::split
         std::optional<std::string> projectSettings;    // the source project's, copied into the output
     };
 
-    // Read -> palette -> repair -> paper refinement -> voxel volume -> cutters + booleans -> layout -> one 3MF of
-    // colored parts, on one plate per color or assembled.
+    // Read -> palette -> repair -> paper refinement -> voxel volume -> cutters + booleans -> clearance and pegs
+    // (optional) -> layout -> one 3MF of colored parts, on one plate per color or assembled.
     SplitResult RunSplit(const SplitOptions &options);
 
     // Plans a new layout for the parts of a finished split and writes result.output again with it.

@@ -1,6 +1,6 @@
 # MFA 3D Splitter CLI
 
-Run `Mfa3dSplitter` from the repository root to slice the default painted 3MF. Passing a Bambu project as the sole argument also runs the slicer. Use the following form to choose options explicitly.
+Run `Mfa3dSplitter` from the repository root to slice the default painted 3MF, or to see the help when that file is not there. Passing a Bambu project as the sole argument also runs the slicer. Use the following form to choose options explicitly.
 
 ```powershell
 .\build\executables\cli\Mfa3dSplitter.exe --color-slices 'C:\path\to\model.3mf' --resolution 160 --paint-depth 2 --output build/color-slices

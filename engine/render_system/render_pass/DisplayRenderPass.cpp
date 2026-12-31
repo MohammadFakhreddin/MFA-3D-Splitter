@@ -17,7 +17,6 @@ namespace mfa
         , mDepth(std::move(depth))
         , mMSAA(std::move(msaa))
     {
-        CreatePresentToDrawBarrier();
         CreateRenderPass();
         CreateFrameBuffers();
     }
@@ -42,11 +41,7 @@ namespace mfa
 
     void DisplayRenderPass::Begin(RT::CommandRecordState & recordState, glm::vec4 backgroundColor)
     {
-        ClearDepthBufferIfNeeded(recordState);
-
         RenderPass::Begin(recordState);
-
-        UsePresentToDrawBarrier(recordState);
 
         auto surfaceCapabilities = LogicalDevice::GetSurfaceCapabilities();
         auto const swapChainExtend = VkExtent2D{
@@ -123,46 +118,6 @@ namespace mfa
 
     //-------------------------------------------------------------------------------------------------
 
-    void DisplayRenderPass::NotifyDepthImageLayoutIsSet()
-    {
-        mIsDepthImageUndefined = false;
-    }
-
-    //-------------------------------------------------------------------------------------------------
-
-    // Static approach for initial layout of depth buffers
-    /*void DisplayRenderPass::UseDepthImageLayoutAsUndefined(bool const setDepthImageLayoutAsUndefined)
-    {
-        if (mIsDepthImageInitialLayoutUndefined == setDepthImageLayoutAsUndefined)
-        {
-            return;
-        }
-        mIsDepthImageInitialLayoutUndefined = setDepthImageLayoutAsUndefined;
-
-        RF::DeviceWaitIdle();
-
-        auto surfaceCapabilities = RF::GetSurfaceCapabilities();
-        auto const swapChainExtend = VkExtent2D{
-            .width = surfaceCapabilities.currentExtent.width,
-            .height = surfaceCapabilities.currentExtent.height
-        };
-
-        RF::DestroyRenderPass(mVkDisplayRenderPass);
-
-        createDisplayRenderPass();
-
-        RF::DestroyFrameBuffers(
-            static_cast<uint32_t>(mDisplayFrameBuffers.size()),
-            mDisplayFrameBuffers.data()
-        );
-
-        createDisplayFrameBuffers(swapChainExtend);
-    }*/
-
-
-
-    //-------------------------------------------------------------------------------------------------
-
     VkFramebuffer DisplayRenderPass::GetFrameBuffer(RT::CommandRecordState const & recordState) const
     {
         return mFrameBuffers[recordState.imageIndex]->framebuffer;
@@ -218,7 +173,7 @@ namespace mfa
             .format = surfaceFormat.format,
             .samples = sampleCount,
             .loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR,
-            .storeOp = VK_ATTACHMENT_STORE_OP_STORE,
+            .storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE,
             .stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE,
             .stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE,
             .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED,
@@ -228,22 +183,22 @@ namespace mfa
         VkAttachmentDescription const swapChainAttachment{
             .format = surfaceFormat.format,
             .samples = VK_SAMPLE_COUNT_1_BIT,
-            .loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR,
+            .loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE,
             .storeOp = VK_ATTACHMENT_STORE_OP_STORE,
             .stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE,
             .stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE,
-            .initialLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
+            .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED,
             .finalLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
         };
 
         VkAttachmentDescription const depthAttachment{
             .format = depthFormat,
             .samples = sampleCount,
-            .loadOp = VK_ATTACHMENT_LOAD_OP_LOAD,
-            .storeOp = VK_ATTACHMENT_STORE_OP_STORE,
+            .loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR,
+            .storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE,
             .stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE,
             .stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE,
-            .initialLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
+            .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED,
             .finalLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
         };
 
@@ -278,152 +233,31 @@ namespace mfa
 
         std::vector<VkAttachmentDescription> attachments = { msaaAttachment, swapChainAttachment, depthAttachment };
 
+        // The clears and layout transitions have to wait for the previous frame and for the acquired image.
+        VkPipelineStageFlags const attachmentStages =
+            VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT |
+            VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT |
+            VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
+        VkSubpassDependency dependency{
+            .srcSubpass = VK_SUBPASS_EXTERNAL,
+            .dstSubpass = 0,
+            .srcStageMask = attachmentStages,
+            .dstStageMask = attachmentStages,
+            .srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
+            .dstAccessMask =
+                VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT |
+                VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
+        };
+
         mRenderPass = std::make_shared<RT::RenderPass>(RB::CreateRenderPass(
             LogicalDevice::GetVkDevice(),
             attachments.data(),
             static_cast<uint32_t>(attachments.size()),
             subPassDescription.data(),
             static_cast<uint32_t>(subPassDescription.size()),
-            nullptr,
-            0
+            &dependency,
+            1
         ));
-    }
-
-    //-------------------------------------------------------------------------------------------------
-
-    void DisplayRenderPass::CreatePresentToDrawBarrier()
-    {
-        // If present queue family and graphics queue family are different, then a barrier is necessary
-        // The barrier is also needed initially to transition the image to the present layout
-        VkImageMemoryBarrier presentToDrawBarrier = {};
-        presentToDrawBarrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
-        presentToDrawBarrier.srcAccessMask = 0;
-        presentToDrawBarrier.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
-        presentToDrawBarrier.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-        presentToDrawBarrier.newLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
-
-        auto const presentQueueFamily = LogicalDevice::GetPresentQueueFamily();
-        auto const graphicQueueFamily = LogicalDevice::GetGraphicQueueFamily();
-
-        if (presentQueueFamily != graphicQueueFamily)
-        {
-            presentToDrawBarrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-            presentToDrawBarrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-        }
-        else
-        {
-            presentToDrawBarrier.srcQueueFamilyIndex = presentQueueFamily;
-            presentToDrawBarrier.dstQueueFamilyIndex = graphicQueueFamily;
-        }
-
-        VkImageSubresourceRange const subResourceRange{
-            .aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
-            .baseMipLevel = 0,
-            .levelCount = 1,
-            .baseArrayLayer = 0,
-            .layerCount = 1,
-        };
-
-        presentToDrawBarrier.subresourceRange = subResourceRange;
-
-        mPresentToDrawBarrier = presentToDrawBarrier;
-    }
-
-    //-------------------------------------------------------------------------------------------------
-
-    static void changeDepthImageLayout(
-        VkCommandBuffer commandBuffer,
-        RT::DepthImageGroup const & depthImage,
-        VkImageLayout initialLayout,
-        VkImageLayout finalLayout,
-        VkImageSubresourceRange const & subResourceRange
-    )
-    {
-        auto const imageBarrier = VkImageMemoryBarrier{
-            .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
-            .srcAccessMask = 0,
-            .dstAccessMask = 0,
-            .oldLayout = initialLayout,
-            .newLayout = finalLayout,
-            .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-            .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-            .image = depthImage.imageGroup->image,
-            .subresourceRange = subResourceRange
-        };
-
-        std::vector<VkImageMemoryBarrier> const barriers {imageBarrier};
-        RB::PipelineBarrier(
-            commandBuffer,
-            VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
-            VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
-            static_cast<uint32_t>(barriers.size()),
-            barriers.data()
-        );
-    }
-
-    //-------------------------------------------------------------------------------------------------
-
-    void DisplayRenderPass::ClearDepthBufferIfNeeded(RT::CommandRecordState const & recordState)
-    {
-        if (mIsDepthImageUndefined)
-        {
-            auto const & depthImage = mDepth->GetDepthImage(recordState);
-
-            VkImageSubresourceRange const subResourceRange{
-                .aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT,
-                .baseMipLevel = 0,
-                .levelCount = 1,
-                .baseArrayLayer = 0,
-                .layerCount = 1,
-            };
-
-            changeDepthImageLayout(
-                recordState.commandBuffer,
-                depthImage,
-                VK_IMAGE_LAYOUT_UNDEFINED,
-                VK_IMAGE_LAYOUT_GENERAL,
-                subResourceRange
-            );
-
-            VkClearDepthStencilValue const depthStencil = { .depth = 1.0f, .stencil = 0 };
-
-            // TODO Move to RF or RB
-            vkCmdClearDepthStencilImage(
-                recordState.commandBuffer,
-                depthImage.imageGroup->image,
-                VK_IMAGE_LAYOUT_GENERAL,
-                &depthStencil,
-                1,
-                &subResourceRange
-            );
-
-            changeDepthImageLayout(
-                recordState.commandBuffer,
-                depthImage,
-                VK_IMAGE_LAYOUT_GENERAL,
-                VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
-                subResourceRange
-            );
-        }
-
-        mIsDepthImageUndefined = true;
-    }
-
-    //-------------------------------------------------------------------------------------------------
-
-    void DisplayRenderPass::UsePresentToDrawBarrier(RT::CommandRecordState const & recordState)
-    {
-        mPresentToDrawBarrier.image = mSwapChain->GetSwapChainImage(recordState);
-
-        std::vector<VkImageMemoryBarrier> const barriers {mPresentToDrawBarrier};
-
-        RB::PipelineBarrier(
-            recordState.commandBuffer,
-            VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
-            VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
-            static_cast<uint32_t>(barriers.size()),
-            barriers.data()
-        );
     }
 
     //-------------------------------------------------------------------------------------------------
