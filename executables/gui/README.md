@@ -101,7 +101,9 @@ quit
 ## Requirements and assets
 
 You need:
-- A Vulkan-capable device and the Vulkan SDK, including `glslc`. Shaders are compiled at runtime.
+- A graphics driver with Vulkan support.
+- To run from the source tree, the Vulkan SDK including `glslc`: shaders are compiled at runtime. A copy without the
+  shader sources uses the `.spv` files and needs no SDK.
 - The shaders under `assets/shaders/`.
 - The PublicSans and JetBrains Mono fonts under `assets/fonts/`.
 - The UI under `assets/ui/gui/`.

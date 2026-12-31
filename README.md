@@ -54,8 +54,8 @@ Doing that split by hand is tedious: paint only exists on the surface, so you ha
 There are no prebuilt binaries yet; build from source. You need:
 
 - [CMake](https://cmake.org/) 3.20 or newer, and [Ninja](https://ninja-build.org/) (or another CMake generator)
-- A C17 / C++20 compiler. Tested with MinGW-w64 GCC 13 on Windows 11. MSVC, Linux and macOS should work but are not
-  tested yet.
+- A C17 / C++20 compiler. Tested with MinGW-w64 GCC 13 on Windows 11 and GCC 13 on Linux. MSVC and macOS should work
+  but are not tested yet.
 - Git: the first CMake configure fetches the dependencies (git submodules) for you.
 - For the gui only: the [Vulkan SDK](https://vulkan.lunarg.com/) (the gui compiles its shaders with `glslc` at
   runtime). A copy to install elsewhere needs no SDK: put `assets` next to the program and leave out the shader
