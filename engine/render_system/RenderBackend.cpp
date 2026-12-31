@@ -1664,6 +1664,15 @@ namespace mfa::RenderBackend
             }
         }
 
+        // Many Linux drivers only offer the other channel order. An sRGB format would wash out all colors.
+        for (uint8_t index = 0; index < availableFormatsCount; index++)
+        {
+            if (availableFormats[index].format == VK_FORMAT_B8G8R8A8_UNORM)
+            {
+                return availableFormats[index];
+            }
+        }
+
         // Or fall back to the first available one
         return availableFormats[0];
     }
