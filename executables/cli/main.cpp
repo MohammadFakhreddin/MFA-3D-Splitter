@@ -461,7 +461,9 @@ int main(int argc, char **argv)
     {
         return RunMeshInfo(std::filesystem::path(argc == 3 ? argv[2] : DefaultPath));
     }
-    if (argc == 1 || std::string_view(argv[1]) == "--color-slices")
+    // The default model is a local sample that a downloaded copy does not have: show the help instead.
+    const bool noInput = argc == 1 && !std::filesystem::exists(DefaultPath);
+    if (!noInput && (argc == 1 || std::string_view(argv[1]) == "--color-slices"))
     {
         return run_color_slices(argc == 1 ? 0 : argc - 2, argc == 1 ? argv + 1 : argv + 2, DefaultPath);
     }
@@ -474,7 +476,9 @@ int main(int argc, char **argv)
         return RunMeshInfo(std::filesystem::path(argv[1]));
     }
 
-    std::cerr << "Usage: Mfa3dSplitter [file.3mf]\n"
+    std::cerr << "Splits a color-painted 3MF into one printable part per color region. For example:\n"
+                 "  Mfa3dSplitter --split model.3mf --output model_split.3mf --clearance 0.2 --pegs\n\n"
+                 "Usage: Mfa3dSplitter [file.3mf]\n"
                  "       Mfa3dSplitter --meshes [file.3mf]\n"
                  "       Mfa3dSplitter --color-slices [file.3mf] [--output dir] [--resolution cells] [--paint-depth mm]\n"
               << SplitUsage;
