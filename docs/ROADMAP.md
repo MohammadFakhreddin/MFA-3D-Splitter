@@ -140,8 +140,8 @@ roadmap milestones (M1–M6) below.
   - Exercise: drive `RefineLabels()` from strokes in your engine.
   - Note: lesson 39's picking (Part G) provides the stroke-to-vertex mapping if you do the rendering track.
 - [ ] 27. **Extensions.**
-  - Texture colors (texture2d + image decoding), OBJ/PLY vertex-color readers, alignment pins and clearance offsets
-    at the interfaces between parts.
+  - Texture colors (texture2d + image decoding), OBJ/PLY vertex-color readers. Alignment pegs and clearance between
+    parts are done (`split/Joints.cpp`, `--pegs` and `--clearance`).
 
 ### Part G: Rendering (optional, for fun)
 These lessons build a vk::raii renderer in this repo (`renderer/` + `executables/viewer`, SDL3, Vulkan 1.3),

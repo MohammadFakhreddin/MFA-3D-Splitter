@@ -38,6 +38,7 @@ namespace mfa::split
     {
         bool usedVoxelSolid = false; // the mesh could not be imported as a manifold; its voxel surface was used
         std::string importError;
+        int surfaceId = -1; // original ID of the outer surface's triangles in the parts; all others are walls
         double solidVolume = 0.0; // mm^3, of the solid that was cut
         double partsVolume = 0.0; // mm^3, sum over all parts (should equal solidVolume)
         LabelFieldReport field;       // the volumetric random walk that places the walls

@@ -87,6 +87,14 @@ namespace mfa::split
         auto parts = ExtractParts(mesh, grid, options.partOptions, result.parts, options.log);
         timer.Stop();
 
+        if (options.jointOptions.IsEnabled())
+        {
+            timer.Start("Fitting the parts together");
+            AddJoints(parts, grid, result.parts.surfaceId, PartNames(parts, result.palette), options.jointOptions,
+                      result.joints, options.log);
+            timer.Stop();
+        }
+
         for (const auto &part : parts)
         {
             result.partSummaries.push_back({part.label, part.volume, part.solid.NumTri(), part.surfaceArea});

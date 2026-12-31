@@ -81,6 +81,8 @@ build/executables/gui/MfaGui.exe            # run from the repository root, so i
 
 Use a Release build for real models: the split is far slower in Debug.
 
+With MinGW, add `-DCMAKE_EXE_LINKER_FLAGS=-static` to get a `Mfa3dSplitter.exe` that runs on other PCs without extra DLLs.
+
 ## Usage
 
 ```sh
@@ -103,9 +105,32 @@ Common options:
 | `--min-thickness <mm>` | Color regions thinner than this join a neighbor (default 1, 0 = off) |
 | `--wall-smoothing <voxels>` | How much to smooth the walls between colors (default 1.5, 0 = off) |
 | `--no-refine` | Skip the border refinement step (faster) |
+| `--clearance <mm>` | Gap between the assembled parts (default 0 = off) |
+| `--pegs` | Add square pegs and matching pockets between the parts |
+| `--check-assembly` | Only warn about parts that cannot be pushed together |
 
 Run `Mfa3dSplitter` with no valid arguments to print the full list. `Mfa3dSplitter --meshes model.3mf` lists the
 meshes in a 3MF, with their triangle counts and the model's size, without splitting it.
+
+### Clearance and pegs
+
+Without the options below, the pieces fit together with no gap and have plain walls. To get pieces that plug together:
+
+```sh
+build/executables/cli/Mfa3dSplitter --split my_painted_model.3mf --clearance 0.2 --pegs
+```
+
+- **`--clearance`** is the full gap between two facing walls; each piece gives half of it. Pegs get the same gap in
+  their pockets, on every side and at the tip. 0.15 to 0.2 mm is a good start. The model's outer surface does not move.
+- **`--pegs`** puts up to two pegs on each wall between two pieces (`--pegs-per-wall`), 4 x 4 mm and 4 mm long
+  (`--peg-size`, `--peg-length`). Where that does not fit, 3/4 and 1/2 of the size are tried, down to 2 mm. At least
+  `--pocket-wall` (1.2 mm) of material stays around every pocket.
+- The summary lists an order to put the pieces together in, with the direction each one is pushed in. All pegs of a
+  piece point along that direction.
+
+You get a warning when no peg fits on a wall, when a peg had to be made smaller, when the clearance breaks a thin piece
+apart, and when a piece cannot be pushed in at all, for example a band that runs around the model. The check moves one
+piece at a time in a straight line, and it ignores anything that catches by less than the clearance plus 3/4 of a voxel.
 
 ## Use it as a library
 
@@ -138,11 +163,13 @@ and SDL2) are off, and their submodules are not fetched. CMake options:
 |---|---|---|
 | `MFA_BUILD_CLI` | `ON` on its own, `OFF` as a subproject | Build `Mfa3dSplitter` |
 | `MFA_BUILD_GUI` | `ON` on its own, `OFF` as a subproject | Build `MfaGui` and its Vulkan / SDL2 / engine dependencies |
+| `MFA_BUILD_TESTS` | `OFF` | Build the tests; run them with `ctest --test-dir build` |
 | `MFA_UPDATE_SUBMODULES` | `ON` | Fetch missing submodules during configure. Turn off to manage them yourself |
 
 ## Limits
 
-- The pieces are plain solids: there are no pegs, keys or alignment features, so you glue or press-fit them together.
+- By default the pieces are plain solids that you glue or press-fit together. Pegs and clearance are options of the
+  command-line tool and the library; the gui does not offer them yet.
 - Color detail is limited by the voxel resolution. Features thinner than about one voxel (or `--min-thickness`) merge
   into a neighboring color.
 
@@ -150,7 +177,7 @@ and SDL2) are off, and their submodules are not fetched. CMake options:
 
 | Folder | |
 |---|---|
-| `executables/cli/split/` | The split pipeline (`MfaSplit`): reading, repair, refinement, volume, cutting, plate layout, 3MF writing |
+| `executables/cli/split/` | The split pipeline (`MfaSplit`): reading, repair, refinement, volume, cutting, clearance and pegs, plate layout, 3MF writing |
 | `executables/cli/` | The command-line tool, and the Bambu paint reader (`bambu_paint.c`) |
 | `executables/gui/` | The mesh inspector |
 | `engine/`, `shared/`, `webview/`, `bedrock/` | The renderer and HTML/CSS interface the gui is built on, from MFA Engine |

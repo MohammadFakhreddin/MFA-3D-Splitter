@@ -444,6 +444,7 @@ namespace mfa::split
     {
         int solidId = -1;
         auto remaining = ImportSolid(mesh, grid, options.wallSmoothing, report, solidId);
+        report.surfaceId = solidId;
         report.solidVolume = remaining.Volume();
         if (report.usedVoxelSolid && log)
         {

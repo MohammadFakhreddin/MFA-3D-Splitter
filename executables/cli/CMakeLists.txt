@@ -28,6 +28,8 @@ list(
     "${CMAKE_CURRENT_SOURCE_DIR}/split/Layout.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/split/PartExtraction.hpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/split/PartExtraction.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/split/Joints.hpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/split/Joints.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/split/ThreeMfWriter.hpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/split/ThreeMfWriter.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/split/Split.hpp"
