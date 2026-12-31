@@ -40,8 +40,6 @@ namespace mfa
 
         void End(RT::CommandRecordState & recordState);
         
-        void NotifyDepthImageLayoutIsSet();
-        
     private:
 
 
@@ -55,20 +53,10 @@ namespace mfa
 
         void CreateRenderPass();
         
-        void CreatePresentToDrawBarrier();
-
-        void ClearDepthBufferIfNeeded(RT::CommandRecordState const & recordState);
-        
-        void UsePresentToDrawBarrier(RT::CommandRecordState const & recordState);
-
         void OnResize() override;
 
         std::shared_ptr<RT::RenderPass> mRenderPass{};
         
-        VkImageMemoryBarrier mPresentToDrawBarrier {};
-
-        bool mIsDepthImageUndefined = true;
-
         std::shared_ptr<SwapChainRenderResource> mSwapChain{};
         std::shared_ptr<DepthRenderResource> mDepth {};
         std::shared_ptr<MSSAA_RenderResource> mMSAA {};

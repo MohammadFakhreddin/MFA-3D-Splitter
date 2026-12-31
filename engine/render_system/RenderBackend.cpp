@@ -2770,12 +2770,50 @@ namespace mfa::RenderBackend
             .size = size
         };
 
+        // Frames submitted earlier may still be reading the buffer.
+        VkBufferMemoryBarrier const beforeCopy{
+            .sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER,
+            .srcAccessMask = VK_ACCESS_MEMORY_WRITE_BIT,
+            .dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT,
+            .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+            .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+            .buffer = destinationBuffer,
+            .offset = 0,
+            .size = VK_WHOLE_SIZE
+        };
+        PipelineBarrier(
+            commandBuffer,
+            VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
+            VK_PIPELINE_STAGE_TRANSFER_BIT,
+            1,
+            &beforeCopy
+        );
+
         vkCmdCopyBuffer(
             commandBuffer,
             sourceBuffer,
             destinationBuffer,
             1,
             &copyRegion
+        );
+
+        // Everything that uses the buffer from here on has to see the new data.
+        VkBufferMemoryBarrier const afterCopy{
+            .sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER,
+            .srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT,
+            .dstAccessMask = VK_ACCESS_MEMORY_READ_BIT,
+            .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+            .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+            .buffer = destinationBuffer,
+            .offset = 0,
+            .size = VK_WHOLE_SIZE
+        };
+        PipelineBarrier(
+            commandBuffer,
+            VK_PIPELINE_STAGE_TRANSFER_BIT,
+            VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
+            1,
+            &afterCopy
         );
     }
 

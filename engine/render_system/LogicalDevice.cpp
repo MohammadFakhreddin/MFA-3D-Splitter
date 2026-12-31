@@ -1,5 +1,7 @@
 #include "LogicalDevice.hpp"
 
+#include <algorithm>
+
 #include "BedrockAssert.hpp"
 #include "BedrockLog.hpp"
 #include "BedrockPlatforms.hpp"
@@ -403,6 +405,10 @@ namespace mfa
             _vkDevice,
             _presentSemaphores
         );
+        RB::DestroySemaphore(
+            _vkDevice,
+            _renderFinishedSemaphores
+        );
         RB::DestroyFence(
             _vkDevice,
             _fences
@@ -463,7 +469,8 @@ namespace mfa
         );
         fenceIsSignaledOnce = false;
 
-        if (result == VK_ERROR_OUT_OF_DATE_KHR || result == VK_SUBOPTIMAL_KHR)
+        // A suboptimal image was still acquired and its semaphore signaled, so it has to be drawn and presented.
+        if (result == VK_ERROR_OUT_OF_DATE_KHR)
         {
             _windowResized = true;
             fenceIsSignaledOnce = true;
@@ -594,11 +601,20 @@ namespace mfa
 
     //-------------------------------------------------------------------------------------------------
 
-    void LogicalDevice::SetSwapChainImageCount(uint32_t const count) noexcept
+    void LogicalDevice::SetSwapChainImageCount(uint32_t const count)
     {
         if (_instance != nullptr)
         {
             _instance->_swapChainImageCount = count;
+            auto & semaphores = _instance->_renderFinishedSemaphores;
+            if (semaphores.size() < count)
+            {
+                auto const added = RB::CreateSemaphores(
+                    _instance->_vkDevice,
+                    count - static_cast<uint32_t>(semaphores.size())
+                );
+                semaphores.insert(semaphores.end(), added.begin(), added.end());
+            }
         }
     }
 
@@ -1015,7 +1031,7 @@ namespace mfa
                 VK_PIPELINE_STAGE_VERTEX_INPUT_BIT
             };
 
-            std::vector<VkSemaphore> graphicSignalSemaphores{};
+            std::vector<VkSemaphore> graphicSignalSemaphores{ _renderFinishedSemaphores[recordState.imageIndex] };
 
             auto graphicCommandBuffer = Internal_GetGraphicCommandBuffer(recordState);
 
@@ -1055,8 +1071,13 @@ namespace mfa
 
         VkPresentInfoKHR presentInfo = {};
         presentInfo.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR;
-        presentInfo.waitSemaphoreCount = 0;
-        presentInfo.pWaitSemaphores = nullptr;
+        // Only a graphics submission signals the semaphore.
+        auto const & history = recordState.commandBufferHistory;
+        if (std::find(history.begin(), history.end(), RT::CommandBufferType::Graphic) != history.end())
+        {
+            presentInfo.waitSemaphoreCount = 1;
+            presentInfo.pWaitSemaphores = &_renderFinishedSemaphores[recordState.imageIndex];
+        }
         presentInfo.swapchainCount = 1;
         presentInfo.pSwapchains = &swapChain;
         presentInfo.pImageIndices = &recordState.imageIndex;
