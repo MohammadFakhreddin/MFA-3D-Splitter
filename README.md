@@ -45,7 +45,7 @@ Doing that split by hand is tedious: paint only exists on the surface, so you ha
 
 - **`Mfa3dSplitter`**, a command-line tool: one command turns a painted 3MF into a split 3MF. It runs on any platform
   with a C++20 compiler and needs no GPU.
-- **`MfaGui`**, a mesh inspector (Windows, Vulkan): open a model, see its colors, run the split with live progress, and
+- **`MfaGui`**, a mesh inspector (Windows and Linux, Vulkan): open a model, see its colors, run the split with live progress, and
   look at the result on its plates, or assembled one piece at a time with an exploded view, isolate and hide. See
   [executables/gui/README.md](executables/gui/README.md).
 
@@ -58,7 +58,8 @@ There are no prebuilt binaries yet; build from source. You need:
   tested yet.
 - Git: the first CMake configure fetches the dependencies (git submodules) for you.
 - For the gui only: the [Vulkan SDK](https://vulkan.lunarg.com/) (the gui compiles its shaders with `glslc` at
-  runtime).
+  runtime). A copy to install elsewhere needs no SDK: put `assets` next to the program and leave out the shader
+  sources, keeping the `.spv` files.
 
 ### Command-line tool only
 
@@ -168,8 +169,7 @@ and SDL2) are off, and their submodules are not fetched. CMake options:
 
 ## Limits
 
-- By default the pieces are plain solids that you glue or press-fit together. Pegs and clearance are options of the
-  command-line tool and the library; the gui does not offer them yet.
+- By default the pieces are plain solids that you glue or press-fit together. Pegs and clearance are optional.
 - Color detail is limited by the voxel resolution. Features thinner than about one voxel (or `--min-thickness`) merge
   into a neighboring color.
 

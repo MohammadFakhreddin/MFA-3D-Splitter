@@ -87,6 +87,8 @@ void SplitJob::Run(std::string const & inputPath, std::string const & outputPath
         options.refine = settings.refine;
         options.partOptions.wallSmoothing = settings.wallSmoothing;
         options.layoutOptions.layFlat = settings.layFlat;
+        options.jointOptions.clearance = settings.clearance;
+        options.jointOptions.pegs = settings.pegs;
         // Called on this thread; the UI thread reads the latest line through Stage().
         options.log = [this](std::string const & message) -> void { SetStage(message); };
 
@@ -97,6 +99,9 @@ void SplitJob::Run(std::string const & inputPath, std::string const & outputPath
         outcome.colorCount = result->palette.size();
         outcome.partCount = result->partSummaries.size();
         outcome.inputTriangles = result->inputTriangles;
+        outcome.pegCount = result->joints.pegs.size();
+        outcome.warnings = result->joints.warnings;
+        outcome.warnings.insert(outcome.warnings.end(), result->layout.warnings.begin(), result->layout.warnings.end());
         outcome.result = result;
         outcome.layout = result->layout;
         outcome.partNames = mfa::split::PartNames(result->partSolids, result->palette);

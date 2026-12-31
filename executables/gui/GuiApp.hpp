@@ -96,6 +96,8 @@ private:
         std::string colorSource{};
         size_t colorCount = 0;
         size_t partCount = 0;
+        size_t pegCount = 0;
+        std::vector<std::string> warnings{};
         double seconds = 0.0;
     };
 
